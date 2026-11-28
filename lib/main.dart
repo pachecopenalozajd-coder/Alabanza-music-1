@@ -183,11 +183,11 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
-  Future<void> _toggleFavorite(Song song) async {
+  Future<bool> _toggleFavorite(Song song) async {
     final user = currentUser;
     if (user == null) {
       _showMessage('Inicia sesión para guardar canciones favoritas.');
-      return;
+      return false;
     }
     final wasFavorite = favoriteIds.contains(song.id);
     setState(() {
@@ -210,6 +210,7 @@ class _MainScreenState extends State<MainScreen> {
           'song_id': song.id,
         });
       }
+      return true;
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -220,6 +221,7 @@ class _MainScreenState extends State<MainScreen> {
         }
       });
       _showMessage('No se pudo actualizar el favorito: ${_friendlyError(error)}');
+      return false;
     }
   }
 
@@ -855,10 +857,10 @@ class _MainScreenState extends State<MainScreen> {
   }
 }
 
-class SongDetail extends StatelessWidget {
+class SongDetail extends StatefulWidget {
   final Song song;
   final bool isFavorite;
-  final VoidCallback onToggleFavorite;
+  final Future<bool> Function() onToggleFavorite;
 
   const SongDetail({
     super.key,
@@ -868,56 +870,81 @@ class SongDetail extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Canción'),
-          actions: [
-            IconButton(
-              tooltip: isFavorite
-                  ? 'Quitar de favoritos'
-                  : 'Añadir a favoritos',
-              onPressed: onToggleFavorite,
-              icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(22),
-          children: [
-            Text(song.title,
-                style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF14233B))),
-            const SizedBox(height: 7),
-            Text(song.artist,
-                style: const TextStyle(color: Color(0xFF77869A))),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, children: [
-              Chip(label: Text('Tonalidad: ${song.key}')),
-              Chip(label: Text(song.category)),
-            ]),
-            const SizedBox(height: 18),
-            if (song.chords.trim().isNotEmpty)
-              _contentCard('Acordes', song.chords),
-            if (song.lyrics.trim().isNotEmpty)
-              _contentCard('Letra', song.lyrics),
-            if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18)),
-                child: const Text(
-                  'Esta canción todavía no tiene letra ni acordes publicados.',
-                  style: TextStyle(
-                      color: Color(0xFF77869A), height: 1.5),
-                ),
+  State<SongDetail> createState() => _SongDetailState();
+}
+
+class _SongDetailState extends State<SongDetail> {
+  late bool isFavorite;
+  bool updatingFavorite = false;
+
+  @override
+  void initState() {
+    super.initState();
+    isFavorite = widget.isFavorite;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = widget.song;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Canción'),
+        actions: [
+          IconButton(
+            tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
+            onPressed: updatingFavorite
+                ? null
+                : () async {
+                    setState(() => updatingFavorite = true);
+                    final saved = await widget.onToggleFavorite();
+                    if (!mounted) return;
+                    setState(() {
+                      if (saved) isFavorite = !isFavorite;
+                      updatingFavorite = false;
+                    });
+                  },
+            icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(22),
+        children: [
+          Text(song.title,
+              style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF14233B))),
+          const SizedBox(height: 7),
+          Text(song.artist,
+              style: const TextStyle(color: Color(0xFF77869A))),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            Chip(label: Text('Tonalidad: ${song.key}')),
+            Chip(label: Text(song.category)),
+          ]),
+          const SizedBox(height: 18),
+          if (song.chords.trim().isNotEmpty)
+            _contentCard('Acordes', song.chords),
+          if (song.lyrics.trim().isNotEmpty)
+            _contentCard('Letra', song.lyrics),
+          if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18)),
+              child: const Text(
+                'Esta canción todavía no tiene letra ni acordes publicados.',
+                style: TextStyle(
+                    color: Color(0xFF77869A), height: 1.5),
               ),
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _contentCard(String heading, String body) => Container(
         width: double.infinity,
