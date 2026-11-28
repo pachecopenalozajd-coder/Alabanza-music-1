@@ -187,21 +187,128 @@ class _MainScreenState extends State<MainScreen> {
     _field(artist, 'Artista o ministerio'), const SizedBox(height: 12),
     _field(key, 'Tonalidad (opcional)'), const SizedBox(height: 12),
     _field(content, 'Letra, acordes o enlace (opcional)', lines: 5), const SizedBox(height: 18),
-    FilledButton.icon(onPressed: () => _message('La propuesta quedará pendiente de revisión cuando conectemos Supabase.'), icon: const Icon(Icons.send), label: const Text('Enviar para revisión')),
+    FilledButton.icon(onPressed: _submitSong, icon: const Icon(Icons.send), label: const Text('Enviar para revisión')),
     const SizedBox(height: 10), const Center(child: Text('Publicación sujeta a moderación', style: TextStyle(fontSize: 12, color: Color(0xFF8A97A8)))),
   ]);
 
   Widget _field(TextEditingController c, String hint, {int lines = 1}) => TextField(controller: c, maxLines: lines, decoration: InputDecoration(hintText: hint, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)));
 
-  Widget _profile() => Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    const Text('Tu espacio', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-    const SizedBox(height: 18), const CircleAvatar(radius: 34, backgroundColor: Color(0xFFE5EDF8), child: Icon(Icons.person, size: 36, color: Color(0xFF426B9A))),
-    const SizedBox(height: 14), const Text('Bienvenido a Alabanza Music', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 6), const Text('Aquí tendrás tus favoritos, repertorios y aportaciones.', style: TextStyle(color: Color(0xFF77869A), height: 1.5)),
-    const SizedBox(height: 22), const ListTile(leading: Icon(Icons.favorite_border), title: Text('Canciones favoritas')),
-    const ListTile(leading: Icon(Icons.queue_music), title: Text('Tus repertorios')),
-    const ListTile(leading: Icon(Icons.cloud_upload_outlined), title: Text('Tus aportaciones')),
-  ]));
+  Widget _profile() {
+    final user = _signedInUser;
+    return Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Tu espacio', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+      const SizedBox(height: 18),
+      const CircleAvatar(radius: 34, backgroundColor: Color(0xFFE5EDF8), child: Icon(Icons.person, size: 36, color: Color(0xFF426B9A))),
+      const SizedBox(height: 14),
+      Text(user == null ? 'Bienvenido a Alabanza Music' : user.email ?? 'Cuenta conectada', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      Text(user == null ? 'Inicia sesión para enviar canciones y gestionar tus aportaciones.' : 'Tu cuenta ya puede enviar canciones para revisión.', style: const TextStyle(color: Color(0xFF77869A), height: 1.5)),
+      const SizedBox(height: 22),
+      if (user == null)
+        FilledButton.icon(onPressed: _showAuthDialog, icon: const Icon(Icons.login), label: const Text('Iniciar sesión o registrarme'))
+      else
+        OutlinedButton.icon(onPressed: () async {
+          await Supabase.instance.client.auth.signOut();
+          if (mounted) setState(() {});
+        }, icon: const Icon(Icons.logout), label: const Text('Cerrar sesión')),
+      const SizedBox(height: 18),
+      const ListTile(leading: Icon(Icons.favorite_border), title: Text('Canciones favoritas')),
+      const ListTile(leading: Icon(Icons.queue_music), title: Text('Tus repertorios')),
+      const ListTile(leading: Icon(Icons.cloud_upload_outlined), title: Text('Tus aportaciones')),
+    ]));
+  }
+
+  User? get _signedInUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _showAuthDialog() async {
+    final emailController = TextEditingController();
+    final passwordController = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tu cuenta'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Correo electrónico')),
+          TextField(controller: passwordController, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                await Supabase.instance.client.auth.signInWithPassword(
+                  email: emailController.text.trim(),
+                  password: passwordController.text,
+                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) setState(() {});
+              } catch (error) {
+                if (mounted) _message('No se pudo iniciar sesión. Revisa el correo y la contraseña.');
+              }
+            },
+            child: const Text('Iniciar sesión'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final response = await Supabase.instance.client.auth.signUp(
+                  email: emailController.text.trim(),
+                  password: passwordController.text,
+                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) {
+                  setState(() {});
+                  _message(response.session == null
+                      ? 'Cuenta creada. Revisa tu correo para confirmar el registro y después inicia sesión.'
+                      : '¡Cuenta creada correctamente!');
+                }
+              } catch (error) {
+                if (mounted) _message('No se pudo crear la cuenta. Comprueba el correo y que la contraseña tenga al menos 6 caracteres.');
+              }
+            },
+            child: const Text('Crear cuenta'),
+          ),
+        ],
+      ),
+    );
+    emailController.dispose();
+    passwordController.dispose();
+  }
+
+  Future<void> _submitSong() async {
+    if (title.text.trim().isEmpty) {
+      _message('Escribe al menos el título de la canción.');
+      return;
+    }
+    final user = _signedInUser;
+    if (user == null) {
+      setState(() => tab = 3);
+      _message('Primero inicia sesión o crea una cuenta desde tu perfil.');
+      return;
+    }
+    try {
+      await Supabase.instance.client.from('songs').insert({
+        'title': title.text.trim(),
+        'artist': artist.text.trim().isEmpty ? null : artist.text.trim(),
+        'song_key': key.text.trim().isEmpty ? null : key.text.trim(),
+        'lyrics': content.text.trim().isEmpty ? null : content.text.trim(),
+        'submitted_by': user.id,
+        'status': 'pending',
+      });
+      title.clear();
+      artist.clear();
+      key.clear();
+      content.clear();
+      if (mounted) _message('¡Canción enviada! Quedará pendiente hasta que sea revisada.');
+    } catch (error) {
+      if (mounted) _message('No se pudo enviar. Comprueba tu conexión e inténtalo de nuevo.');
+    }
+  }
 
   void _message(String message) => showDialog<void>(context: context, builder: (_) => AlertDialog(content: Text(message), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido'))]));
 }
