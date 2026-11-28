@@ -905,6 +905,26 @@ class _MainScreenState extends State<MainScreen> {
           ),
           actions: [
             TextButton(
+              onPressed: busy ? null : () async {
+                final email = emailController.text.trim();
+                if (!_validCredentials(email, '123456')) {
+                  setDialogState(() => errorText = 'Escribe primero un correo electrónico válido.');
+                  return;
+                }
+                setDialogState(() { busy = true; errorText = null; });
+                try {
+                  await Supabase.instance.client.auth.resetPasswordForEmail(email);
+                  if (!dialogContext.mounted) return;
+                  Navigator.of(dialogContext).pop();
+                  _showMessage('Te hemos enviado un enlace para restablecer la contraseña.');
+                } catch (error) {
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
+                }
+              },
+              child: const Text('Recuperar contraseña'),
+            ),
+            TextButton(
               onPressed: busy
                   ? null
                   : () => Navigator.of(dialogContext).pop(),
