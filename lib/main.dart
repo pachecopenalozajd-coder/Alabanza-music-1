@@ -77,6 +77,9 @@ class _MainScreenState extends State<MainScreen> {
   int tab = 0;
   String query = '';
   List<Song> catalogue = [];
+  List<Song> pendingSongs = [];
+  List<Map<String, dynamic>> repertoires = [];
+  bool isModerator = false;
   Set<String> favoriteIds = {};
   bool loadingSongs = true;
   bool loadingFavorites = false;
@@ -89,6 +92,7 @@ class _MainScreenState extends State<MainScreen> {
   final lyricsController = TextEditingController();
   final chordsController = TextEditingController();
   final sourceController = TextEditingController();
+  final categoryController = TextEditingController(text: 'Adoración');
 
   User? get currentUser {
     try {
@@ -108,6 +112,7 @@ class _MainScreenState extends State<MainScreen> {
         setState(() {});
         _loadFavorites();
         _loadSongs();
+        _loadAccountData();
       });
     } catch (error) {
       // Allows the UI to render in isolated widget tests without Supabase.
@@ -115,6 +120,7 @@ class _MainScreenState extends State<MainScreen> {
     }
     _loadSongs();
     _loadFavorites();
+    _loadAccountData();
   }
 
   @override
@@ -126,6 +132,7 @@ class _MainScreenState extends State<MainScreen> {
     lyricsController.dispose();
     chordsController.dispose();
     sourceController.dispose();
+    categoryController.dispose();
     super.dispose();
   }
 
@@ -180,6 +187,122 @@ class _MainScreenState extends State<MainScreen> {
     } catch (error) {
       debugPrint('Error cargando favoritos: $error');
       if (mounted) setState(() => loadingFavorites = false);
+    }
+  }
+
+  Future<void> _loadAccountData() async {
+    final user = currentUser;
+    if (user == null) {
+      if (mounted) setState(() {
+        isModerator = false;
+        repertoires = [];
+        pendingSongs = [];
+      });
+      return;
+    }
+    try {
+      final profile = await Supabase.instance.client.from('profiles')
+          .select('role').eq('id', user.id).maybeSingle();
+      final own = await Supabase.instance.client.from('repertoires')
+          .select('id, name, description, created_at')
+          .eq('user_id', user.id).order('created_at', ascending: false);
+      final moderator = profile?['role'] == 'admin' || profile?['role'] == 'moderator';
+      List<Song> pending = [];
+      if (moderator) {
+        final rows = await Supabase.instance.client.from('songs')
+            .select('id, title, artist, category, song_key, lyrics, chords')
+            .eq('status', 'pending').order('created_at');
+        pending = (rows as List).map((row) =>
+            Song.fromMap(Map<String, dynamic>.from(row))).toList();
+      }
+      if (!mounted) return;
+      setState(() {
+        isModerator = moderator;
+        repertoires = List<Map<String, dynamic>>.from(own);
+        pendingSongs = pending;
+      });
+    } catch (error) {
+      debugPrint('Error cargando perfil y repertorios: $error');
+    }
+  }
+
+  Future<void> _createRepertoire() async {
+    if (currentUser == null) {
+      _showMessage('Inicia sesión para crear repertorios.');
+      return;
+    }
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nuevo repertorio'),
+        content: TextField(controller: controller, autofocus: true, maxLength: 100,
+          decoration: const InputDecoration(hintText: 'Ej. Domingo por la mañana')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () {
+            if (controller.text.trim().isNotEmpty) {
+              Navigator.pop(ctx, controller.text.trim());
+            }
+          }, child: const Text('Crear')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    try {
+      await Supabase.instance.client.from('repertoires').insert({
+        'user_id': currentUser!.id,
+        'name': name,
+      });
+      await _loadAccountData();
+      _showMessage('Repertorio creado.');
+    } catch (error) {
+      _showMessage('No se pudo crear el repertorio: ' + _friendlyError(error));
+    }
+  }
+
+  Future<void> _addSongToRepertoire(Song song) async {
+    await _loadAccountData();
+    if (!mounted) return;
+    if (repertoires.isEmpty) {
+      _showMessage('Crea primero un repertorio desde tu perfil.');
+      return;
+    }
+    final selected = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Añadir a repertorio'),
+        children: repertoires.map((r) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, r),
+          child: Text(r['name']?.toString() ?? 'Repertorio'),
+        )).toList(),
+      ),
+    );
+    if (selected == null) return;
+    try {
+      await Supabase.instance.client.from('repertoire_songs').upsert({
+        'repertoire_id': selected['id'],
+        'song_id': song.id,
+      });
+      _showMessage('Canción añadida al repertorio.');
+    } catch (error) {
+      _showMessage('No se pudo añadir: ' + _friendlyError(error));
+    }
+  }
+
+  Future<void> _reviewSong(Song song, bool approve) async {
+    try {
+      await Supabase.instance.client.from('songs').update({
+        'status': approve ? 'approved' : 'rejected',
+        'reviewed_by': currentUser!.id,
+        'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', song.id);
+      await _loadAccountData();
+      await _loadSongs();
+      _showMessage(approve ? 'Canción aprobada y publicada.' : 'Canción rechazada.');
+    } catch (error) {
+      _showMessage('No se pudo revisar: ' + _friendlyError(error));
     }
   }
 
@@ -536,6 +659,7 @@ class _MainScreenState extends State<MainScreen> {
                 song: song,
                 isFavorite: favoriteIds.contains(song.id),
                 onToggleFavorite: () => _toggleFavorite(song),
+                onAddToRepertoire: () => _addSongToRepertoire(song),
               ),
             ),
           ),
@@ -559,6 +683,8 @@ class _MainScreenState extends State<MainScreen> {
           _field(titleController, 'Título de la canción'),
           const SizedBox(height: 12),
           _field(artistController, 'Artista o ministerio'),
+          const SizedBox(height: 12),
+          _field(categoryController, 'Categoría (ej. Adoración, Alabanza, Himnos)'),
           const SizedBox(height: 12),
           _field(keyController, 'Tonalidad (opcional)'),
           const SizedBox(height: 12),
@@ -664,11 +790,48 @@ class _MainScreenState extends State<MainScreen> {
           const Text('Aún no has guardado canciones.')
         else
           ...favorites.map(_songTile),
-        const SizedBox(height: 20),
-        const Text(
-          'Los repertorios personalizados estarán disponibles en una próxima actualización.',
-          style: TextStyle(color: Color(0xFF77869A)),
-        ),
+        const SizedBox(height: 24),
+        Row(children: [
+          const Expanded(child: Text('Mis repertorios',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          IconButton(onPressed: _createRepertoire, icon: const Icon(Icons.add_circle_outline)),
+        ]),
+        if (repertoires.isEmpty)
+          const Text('Todavía no has creado repertorios.')
+        else
+          ...repertoires.map((r) => Card(
+            color: Colors.white, elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.queue_music, color: Color(0xFF426B9A)),
+              title: Text(r['name']?.toString() ?? ''),
+              subtitle: Text(r['description']?.toString() ?? 'Tu lista personal de canciones'),
+            ),
+          )),
+        if (isModerator) ...[
+          const SizedBox(height: 24),
+          Row(children: [
+            const Expanded(child: Text('Panel de moderación',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+            Text(pendingSongs.length.toString() + ' pendientes'),
+            IconButton(onPressed: _loadAccountData, icon: const Icon(Icons.refresh)),
+          ]),
+          if (pendingSongs.isEmpty)
+            const Text('No hay canciones pendientes de revisión.')
+          else
+            ...pendingSongs.map((song) => Card(
+              color: Colors.white, elevation: 0,
+              child: ListTile(
+                title: Text(song.title),
+                subtitle: Text(song.artist + ' · ' + song.category),
+                trailing: Wrap(spacing: 0, children: [
+                  IconButton(tooltip: 'Rechazar', onPressed: () => _reviewSong(song, false),
+                      icon: const Icon(Icons.close, color: Colors.red)),
+                  IconButton(tooltip: 'Aprobar', onPressed: () => _reviewSong(song, true),
+                      icon: const Icon(Icons.check_circle, color: Colors.green)),
+                ]),
+              ),
+            )),
+        ],
       ],
     );
   }
@@ -815,6 +978,7 @@ class _MainScreenState extends State<MainScreen> {
     try {
       await Supabase.instance.client.from('songs').insert({
         'title': titleController.text.trim(),
+        'category': categoryController.text.trim().isEmpty ? 'Adoración' : categoryController.text.trim(),
         'artist': artistController.text.trim().isEmpty
             ? null
             : artistController.text.trim(),
@@ -838,6 +1002,7 @@ class _MainScreenState extends State<MainScreen> {
       lyricsController.clear();
       chordsController.clear();
       sourceController.clear();
+      categoryController.text = 'Adoración';
       if (mounted) {
         _showMessage(
             '¡Canción enviada! Quedará pendiente hasta que sea revisada.');
@@ -861,12 +1026,14 @@ class SongDetail extends StatefulWidget {
   final Song song;
   final bool isFavorite;
   final Future<bool> Function() onToggleFavorite;
+  final VoidCallback onAddToRepertoire;
 
   const SongDetail({
     super.key,
     required this.song,
     required this.isFavorite,
     required this.onToggleFavorite,
+    required this.onAddToRepertoire,
   });
 
   @override
@@ -890,6 +1057,11 @@ class _SongDetailState extends State<SongDetail> {
       appBar: AppBar(
         title: const Text('Canción'),
         actions: [
+          IconButton(
+            tooltip: 'Añadir a repertorio',
+            onPressed: widget.onAddToRepertoire,
+            icon: const Icon(Icons.playlist_add),
+          ),
           IconButton(
             tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
             onPressed: updatingFavorite
