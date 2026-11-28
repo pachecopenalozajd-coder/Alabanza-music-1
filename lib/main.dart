@@ -907,7 +907,7 @@ class _MainScreenState extends State<MainScreen> {
             TextButton(
               onPressed: busy ? null : () async {
                 final email = emailController.text.trim();
-                if (!_validCredentials(email, '123456')) {
+                if (!email.contains('@') || !email.split('@').last.contains('.')) {
                   setDialogState(() => errorText = 'Escribe primero un correo electrónico válido.');
                   return;
                 }
