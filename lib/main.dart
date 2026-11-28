@@ -101,13 +101,18 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
-    authSubscription =
-        Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-      if (!mounted) return;
-      setState(() {});
-      _loadFavorites();
-      _loadSongs();
-    });
+    try {
+      authSubscription =
+          Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (!mounted) return;
+        setState(() {});
+        _loadFavorites();
+        _loadSongs();
+      });
+    } catch (error) {
+      // Allows the UI to render in isolated widget tests without Supabase.
+      debugPrint('Supabase todavía no está inicializado: $error');
+    }
     _loadSongs();
     _loadFavorites();
   }
