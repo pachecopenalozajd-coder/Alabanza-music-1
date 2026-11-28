@@ -1,24 +1,55 @@
 # Alabanza Music
 
-Aplicación móvil cristiana desarrollada con Flutter y preparada para Supabase.
+Aplicación Android desarrollada con Flutter y Supabase para consultar, compartir y organizar canciones cristianas.
 
-## Incluye
-- Interfaz inicial para Android.
-- Inicio, búsqueda, fichas de canciones, aportaciones y perfil.
-- Canciones de demostración (todavía no son un catálogo conectado).
-- Esquema inicial de base de datos en `supabase/schema.sql`.
-- Aportaciones diseñadas para quedar pendientes de moderación.
+## Funciones implementadas
+- Registro, inicio y cierre de sesión con Supabase Auth.
+- Catálogo de canciones aprobadas y búsqueda por título, artista y categoría.
+- Ficha de canción con tonalidad, letra y acordes.
+- Favoritos vinculados a la cuenta.
+- Envío de canciones a revisión, con categoría, fuente, letra y acordes.
+- Repertorios personales: crear, abrir, añadir y quitar canciones.
+- Panel de moderación para cuentas con rol `moderator` o `admin`.
+- Políticas RLS para separar los datos de cada usuario.
 
-## Ejecutar
-En GitHub Codespaces, con Flutter instalado:
+## Configuración de Supabase
+
+1. Abre el proyecto correcto en Supabase.
+2. Entra en **SQL Editor**.
+3. Ejecuta el contenido completo de `supabase/schema.sql`.
+4. En **Authentication → URL Configuration**, configura los enlaces permitidos si vas a usar confirmación de correo o recuperación de contraseña.
+5. En **Authentication → Providers → Email**, decide si exigirás confirmación de correo. Si está activada, el usuario debe confirmar su dirección antes de iniciar sesión.
+6. Para designar a un moderador, ejecuta desde SQL Editor (sustituye el correo):
+   ```sql
+   update public.profiles p
+   set role = 'admin'
+   from auth.users u
+   where p.id = u.id and u.email = 'tu-correo@ejemplo.com';
+   ```
+   El rol no se puede asignar desde la app móvil.
+
+## Ejecutar en desarrollo
+
 ```bash
 flutter pub get
-flutter run
+flutter run --dart-define=SUPABASE_URL=https://TU-PROYECTO.supabase.co --dart-define=SUPABASE_ANON_KEY=TU_CLAVE_PUBLICA
 ```
 
-## Supabase
-Ejecuta `supabase/schema.sql` en el SQL Editor de tu proyecto Supabase. Configura la app con:
+La clave publicable (publishable/anon) puede incluirse en el cliente móvil porque RLS protege los datos. **Nunca incluyas una clave `service_role` o `sb_secret` en Flutter, GitHub ni en el APK.** Si una clave secreta se ha compartido, revócala y genera otra desde Supabase.
+
+## Compilar APK Release
+
 ```bash
-flutter run --dart-define=SUPABASE_URL=TU_URL --dart-define=SUPABASE_ANON_KEY=TU_CLAVE_PUBLICA
+flutter build apk --release --dart-define=SUPABASE_URL=https://TU-PROYECTO.supabase.co --dart-define=SUPABASE_ANON_KEY=TU_CLAVE_PUBLICA
 ```
-No incluyas nunca la clave `service_role` en la aplicación.
+
+El workflow de GitHub Actions ejecuta análisis, pruebas y compilación Android en cada cambio de `main`. El APK se publica como artefacto y, en pushes a `main`, como Release.
+
+## Antes de publicar
+
+- Ejecutar el SQL en el proyecto Supabase real.
+- Comprobar registro, confirmación de correo e inicio de sesión en un dispositivo.
+- Probar lectura del catálogo, favoritos, creación de repertorios y aportaciones.
+- Asignar al menos una cuenta de moderación desde SQL Editor.
+- Verificar que la política RLS bloquea lecturas y escrituras de otros usuarios.
+- Configurar la firma de Android para una distribución pública en Play Store.
