@@ -805,6 +805,38 @@ class _MainScreenState extends State<MainScreen> {
               leading: const Icon(Icons.queue_music, color: Color(0xFF426B9A)),
               title: Text(r['name']?.toString() ?? ''),
               subtitle: Text(r['description']?.toString() ?? 'Tu lista personal de canciones'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => RepertoireDetail(
+                  repertoireId: r['id'].toString(),
+                  repertoireName: r['name']?.toString() ?? 'Repertorio',
+                ),
+              )),
+              trailing: IconButton(
+                tooltip: 'Eliminar repertorio',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final yes = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Eliminar repertorio'),
+                      content: const Text('Se eliminará este repertorio y su lista de canciones.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+                        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar')),
+                      ],
+                    ),
+                  );
+                  if (yes == true) {
+                    try {
+                      await Supabase.instance.client.from('repertoires')
+                          .delete().eq('id', r['id']);
+                      await _loadAccountData();
+                    } catch (error) {
+                      _showMessage('No se pudo eliminar: ' + _friendlyError(error));
+                    }
+                  }
+                },
+              ),
             ),
           )),
         if (isModerator) ...[
@@ -1137,3 +1169,95 @@ class _SongDetailState extends State<SongDetail> {
         ),
       );
 }
+
+class RepertoireDetail extends StatefulWidget {
+  final String repertoireId;
+  final String repertoireName;
+
+  const RepertoireDetail({
+    super.key,
+    required this.repertoireId,
+    required this.repertoireName,
+  });
+
+  @override
+  State<RepertoireDetail> createState() => _RepertoireDetailState();
+}
+
+class _RepertoireDetailState extends State<RepertoireDetail> {
+  late Future<List<Map<String, dynamic>>> entries;
+
+  @override
+  void initState() {
+    super.initState();
+    entries = _loadEntries();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadEntries() async {
+    final rows = await Supabase.instance.client.from('repertoire_songs')
+        .select('song_id, songs(id, title, artist, category, song_key, lyrics, chords)')
+        .eq('repertoire_id', widget.repertoireId)
+        .order('position');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> _remove(String songId) async {
+    try {
+      await Supabase.instance.client.from('repertoire_songs')
+          .delete().eq('repertoire_id', widget.repertoireId)
+          .eq('song_id', songId);
+      setState(() => entries = _loadEntries());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo quitar la canción: ' + error.toString())),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.repertoireName)),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: entries,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('No se pudo cargar: ' + snapshot.error.toString()));
+        }
+        final rows = snapshot.data ?? [];
+        if (rows.isEmpty) {
+          return const Center(child: Text('Este repertorio todavía está vacío.'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final song = row['songs'] == null
+                ? null
+                : Song.fromMap(Map<String, dynamic>.from(row['songs']));
+            if (song == null) return const SizedBox.shrink();
+            return Card(
+              color: Colors.white,
+              child: ListTile(
+                leading: const Icon(Icons.music_note),
+                title: Text(song.title),
+                subtitle: Text(song.artist + ' · ' + song.key),
+                trailing: IconButton(
+                  tooltip: 'Quitar del repertorio',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _remove(song.id),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
