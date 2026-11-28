@@ -45,6 +45,25 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name alabanza_music .
 
+      - name: Configure Android email confirmation deep link
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          intent = '''
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="io.supabase.alabanza_music" android:host="login-callback" />
+                  </intent-filter>
+          '''
+          if 'io.supabase.alabanza_music' not in s:
+              s = s.replace('</activity>', intent + '\\n        </activity>', 1)
+              p.write_text(s)
+          PY
+
       - name: Ensure Android internet permission
         run: |
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
