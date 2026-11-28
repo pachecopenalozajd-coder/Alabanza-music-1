@@ -24,6 +24,8 @@ jobs:
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
       - name: Run tests
         run: flutter test
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name alabanza_music .
       - name: Build Android APK
         run: flutter build apk --debug
       - name: Upload Android APK
