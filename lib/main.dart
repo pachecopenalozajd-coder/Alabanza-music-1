@@ -1,0 +1,177 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const url = String.fromEnvironment('SUPABASE_URL');
+  const key = String.fromEnvironment('SUPABASE_ANON_KEY');
+  if (url.isNotEmpty && key.isNotEmpty) {
+    await Supabase.initialize(url: url, anonKey: key);
+  }
+  runApp(const AlabanzaApp());
+}
+
+class AlabanzaApp extends StatelessWidget {
+  const AlabanzaApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Alabanza Music',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF426B9A)),
+      scaffoldBackgroundColor: const Color(0xFFF6F8FC),
+    ),
+    home: const MainScreen(),
+  );
+}
+
+class Song {
+  final String title, artist, key, category;
+  const Song(this.title, this.artist, this.key, this.category);
+}
+
+const songs = <Song>[
+  Song('Confío en Dios', 'Alabanza congregacional', 'G', 'Adoración'),
+  Song('Cuán grande es Él', 'Himno', 'C', 'Himnos'),
+  Song('Digno y Santo', 'Alabanza congregacional', 'D', 'Adoración'),
+  Song('Bueno es Dios', 'Alabanza congregacional', 'A', 'Alabanza'),
+  Song('En el nombre de Jesús', 'Alabanza congregacional', 'E', 'Alabanza'),
+  Song('Sublime gracia', 'Himno', 'G', 'Himnos'),
+];
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  int tab = 0;
+  String query = '';
+  final title = TextEditingController();
+  final artist = TextEditingController();
+  final key = TextEditingController();
+  final content = TextEditingController();
+
+  @override
+  void dispose() {
+    title.dispose(); artist.dispose(); key.dispose(); content.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [_home(), _search(), _contribute(), _profile()];
+    return Scaffold(
+      body: SafeArea(child: pages[tab]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+          NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Aportar'),
+          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
+        ],
+      ),
+    );
+  }
+
+  Widget _home() => CustomScrollView(slivers: [
+    SliverToBoxAdapter(child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 46, height: 46, decoration: BoxDecoration(color: const Color(0xFFE5EDF8), borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.music_note, color: Color(0xFF315D91), size: 28)),
+          const SizedBox(width: 12),
+          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ALABANZA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 17, color: Color(0xFF14233B))),
+            Text('MUSIC', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 3, fontSize: 10, color: Color(0xFF6682A6))),
+          ]),
+          const Spacer(), IconButton(onPressed: () => setState(() => tab = 3), icon: const Icon(Icons.account_circle_outlined)),
+        ]),
+        const SizedBox(height: 28),
+        const Text('La música que une\na la iglesia.', style: TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+        const SizedBox(height: 10),
+        const Text('Encuentra canciones, tonos y recursos para tu próximo tiempo de alabanza.', style: TextStyle(color: Color(0xFF68778C), height: 1.45)),
+        const SizedBox(height: 22),
+        InkWell(onTap: () => setState(() => tab = 1), borderRadius: BorderRadius.circular(16), child: Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: const Row(children: [Icon(Icons.search, color: Color(0xFF6682A6)), SizedBox(width: 10), Text('Buscar canciones o artistas...', style: TextStyle(color: Color(0xFF9AA6B5)))]))),
+        const SizedBox(height: 22),
+        Container(width: double.infinity, padding: const EdgeInsets.all(21), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF203D64), Color(0xFF426B9A)]), borderRadius: BorderRadius.circular(22)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('PARA TU EQUIPO DE ALABANZA', style: TextStyle(color: Color(0xFFCFDDF0), fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.bold)),
+          SizedBox(height: 10), Text('Prepara el repertorio\ncon propósito.', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+          SizedBox(height: 12), Text('Canciones · Tonos · Acordes', style: TextStyle(color: Colors.white70, fontSize: 12)),
+        ])),
+        const SizedBox(height: 24),
+        Row(children: [const Text('Canciones populares', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF14233B))), const Spacer(), TextButton(onPressed: () => setState(() => tab = 1), child: const Text('Ver todas'))]),
+      ]),
+    )),
+    SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: SliverList(delegate: SliverChildBuilderDelegate((context, i) => _songTile(songs[i]), childCount: 4))),
+  ]);
+
+  Widget _search() {
+    final found = songs.where((s) => '${s.title} ${s.artist} ${s.category}'.toLowerCase().contains(query.toLowerCase())).toList();
+    return Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Explorar canciones', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+      const SizedBox(height: 8), const Text('Busca por título, artista o categoría.', style: TextStyle(color: Color(0xFF77869A))),
+      const SizedBox(height: 18),
+      TextField(onChanged: (v) => setState(() => query = v), decoration: InputDecoration(hintText: '¿Qué canción buscas?', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
+      const SizedBox(height: 14),
+      Expanded(child: found.isEmpty ? const Center(child: Text('No encontramos canciones.')) : ListView(children: found.map(_songTile).toList())),
+    ]));
+  }
+
+  Widget _songTile(Song song) => Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10), child: ListTile(
+    leading: Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFEAF0F8), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.music_note, color: Color(0xFF426B9A))),
+    title: Text(song.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+    subtitle: Text('${song.artist} · ${song.category}'),
+    trailing: Chip(label: Text(song.key)),
+    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SongDetail(song: song))),
+  ));
+
+  Widget _contribute() => ListView(padding: const EdgeInsets.all(22), children: [
+    const Text('Aporta una canción', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+    const SizedBox(height: 8), const Text('Comparte recursos con la comunidad. Cada propuesta será revisada antes de publicarse.', style: TextStyle(color: Color(0xFF77869A), height: 1.45)),
+    const SizedBox(height: 22),
+    _field(title, 'Título de la canción'), const SizedBox(height: 12),
+    _field(artist, 'Artista o ministerio'), const SizedBox(height: 12),
+    _field(key, 'Tonalidad (opcional)'), const SizedBox(height: 12),
+    _field(content, 'Letra, acordes o enlace (opcional)', lines: 5), const SizedBox(height: 18),
+    FilledButton.icon(onPressed: () => _message('La propuesta quedará pendiente de revisión cuando conectemos Supabase.'), icon: const Icon(Icons.send), label: const Text('Enviar para revisión')),
+    const SizedBox(height: 10), const Center(child: Text('Publicación sujeta a moderación', style: TextStyle(fontSize: 12, color: Color(0xFF8A97A8)))),
+  ]);
+
+  Widget _field(TextEditingController c, String hint, {int lines = 1}) => TextField(controller: c, maxLines: lines, decoration: InputDecoration(hintText: hint, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)));
+
+  Widget _profile() => Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Tu espacio', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+    const SizedBox(height: 18), const CircleAvatar(radius: 34, backgroundColor: Color(0xFFE5EDF8), child: Icon(Icons.person, size: 36, color: Color(0xFF426B9A))),
+    const SizedBox(height: 14), const Text('Bienvenido a Alabanza Music', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 6), const Text('Aquí tendrás tus favoritos, repertorios y aportaciones.', style: TextStyle(color: Color(0xFF77869A), height: 1.5)),
+    const SizedBox(height: 22), const ListTile(leading: Icon(Icons.favorite_border), title: Text('Canciones favoritas')),
+    const ListTile(leading: Icon(Icons.queue_music), title: Text('Tus repertorios')),
+    const ListTile(leading: Icon(Icons.cloud_upload_outlined), title: Text('Tus aportaciones')),
+  ]));
+
+  void _message(String message) => showDialog<void>(context: context, builder: (_) => AlertDialog(content: Text(message), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido'))]));
+}
+
+class SongDetail extends StatelessWidget {
+  final Song song;
+  const SongDetail({super.key, required this.song});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Canción')),
+    body: Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(song.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
+      const SizedBox(height: 7), Text(song.artist, style: const TextStyle(color: Color(0xFF77869A))),
+      const SizedBox(height: 22), Chip(label: Text('Tonalidad: ${song.key}')),
+      const SizedBox(height: 18),
+      Container(width: double.infinity, padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Letra y acordes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        SizedBox(height: 10), Text('El contenido se añadirá al catálogo cuando esté verificado y autorizado para su publicación.', style: TextStyle(color: Color(0xFF77869A), height: 1.5)),
+      ])),
+    ])),
+  );
+}
