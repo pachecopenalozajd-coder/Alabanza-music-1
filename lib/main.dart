@@ -33,16 +33,14 @@ class AlabanzaApp extends StatelessWidget {
 class Song {
   final String title, artist, key, category;
   const Song(this.title, this.artist, this.key, this.category);
-}
 
-const songs = <Song>[
-  Song('Confío en Dios', 'Alabanza congregacional', 'G', 'Adoración'),
-  Song('Cuán grande es Él', 'Himno', 'C', 'Himnos'),
-  Song('Digno y Santo', 'Alabanza congregacional', 'D', 'Adoración'),
-  Song('Bueno es Dios', 'Alabanza congregacional', 'A', 'Alabanza'),
-  Song('En el nombre de Jesús', 'Alabanza congregacional', 'E', 'Alabanza'),
-  Song('Sublime gracia', 'Himno', 'G', 'Himnos'),
-];
+  factory Song.fromMap(Map<String, dynamic> row) => Song(
+    row['title'] as String? ?? 'Sin título',
+    row['artist'] as String? ?? 'Artista desconocido',
+    row['song_key'] as String? ?? '—',
+    row['category'] as String? ?? 'Adoración',
+  );
+}
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -53,7 +51,40 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int tab = 0;
   String query = '';
+  List<Song> catalogue = [];
+  bool loadingSongs = true;
+  String? songsError;
   final title = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSongs();
+  }
+
+  Future<void> _loadSongs() async {
+    if (mounted) setState(() { loadingSongs = true; songsError = null; });
+    try {
+      final rows = await Supabase.instance.client
+          .from('songs')
+          .select('title, artist, category, song_key')
+          .eq('status', 'approved')
+          .order('created_at', ascending: false);
+      if (!mounted) return;
+      setState(() {
+        catalogue = (rows as List)
+            .map((row) => Song.fromMap(Map<String, dynamic>.from(row)))
+            .toList();
+        loadingSongs = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        songsError = 'No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.';
+        loadingSongs = false;
+      });
+    }
+  }
   final artist = TextEditingController();
   final key = TextEditingController();
   final content = TextEditingController();
@@ -108,21 +139,35 @@ class _MainScreenState extends State<MainScreen> {
           SizedBox(height: 12), Text('Canciones · Tonos · Acordes', style: TextStyle(color: Colors.white70, fontSize: 12)),
         ])),
         const SizedBox(height: 24),
-        Row(children: [const Text('Canciones populares', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF14233B))), const Spacer(), TextButton(onPressed: () => setState(() => tab = 1), child: const Text('Ver todas'))]),
+        Row(children: [const Text('Canciones aprobadas', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF14233B))), const Spacer(), TextButton(onPressed: _loadSongs, child: const Text('Actualizar'))]),
       ]),
     )),
-    SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: SliverList(delegate: SliverChildBuilderDelegate((context, i) => _songTile(songs[i]), childCount: 4))),
+    SliverToBoxAdapter(child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: loadingSongs
+          ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+          : songsError != null
+              ? Column(children: [
+                  Text(songsError!, style: const TextStyle(color: Colors.red)),
+                  TextButton(onPressed: _loadSongs, child: const Text('Reintentar')),
+                ])
+              : catalogue.isEmpty
+                  ? const Padding(padding: EdgeInsets.all(18), child: Text('Todavía no hay canciones aprobadas. ¡Puedes ser de los primeros en aportar!'))
+                  : const SizedBox.shrink(),
+    )),
+    if (!loadingSongs && songsError == null && catalogue.isNotEmpty)
+      SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: SliverList(delegate: SliverChildBuilderDelegate((context, i) => _songTile(catalogue[i]), childCount: catalogue.length > 4 ? 4 : catalogue.length))),
   ]);
 
   Widget _search() {
-    final found = songs.where((s) => '${s.title} ${s.artist} ${s.category}'.toLowerCase().contains(query.toLowerCase())).toList();
+    final found = catalogue.where((s) => '${s.title} ${s.artist} ${s.category}'.toLowerCase().contains(query.toLowerCase())).toList();
     return Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Explorar canciones', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
       const SizedBox(height: 8), const Text('Busca por título, artista o categoría.', style: TextStyle(color: Color(0xFF77869A))),
       const SizedBox(height: 18),
       TextField(onChanged: (v) => setState(() => query = v), decoration: InputDecoration(hintText: '¿Qué canción buscas?', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
       const SizedBox(height: 14),
-      Expanded(child: found.isEmpty ? const Center(child: Text('No encontramos canciones.')) : ListView(children: found.map(_songTile).toList())),
+      Expanded(child: loadingSongs ? const Center(child: CircularProgressIndicator()) : songsError != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(songsError!), TextButton(onPressed: _loadSongs, child: const Text('Reintentar'))])) : found.isEmpty ? const Center(child: Text('No hay canciones aprobadas que coincidan.')) : ListView(children: found.map(_songTile).toList())),
     ]));
   }
 
