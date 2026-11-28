@@ -353,7 +353,7 @@ class _MainScreenState extends State<MainScreen> {
     if (value.contains('SocketException') ||
         value.contains('Failed host lookup') ||
         value.contains('Network is unreachable')) {
-      return 'No hay conexión con el servidor. Comprueba Internet e inténtalo de nuevo.';
+      return 'Error de red (diagnóstico): $value';
     }
     if (value.contains('relation') && value.contains('does not exist')) {
       return 'Falta configurar la base de datos de Alabanza Music en Supabase.';
