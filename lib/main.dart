@@ -79,8 +79,9 @@ class _MainScreenState extends State<MainScreen> {
       });
     } catch (error) {
       if (!mounted) return;
+      debugPrint('Alabanza Music - error cargando catálogo: $error');
       setState(() {
-        songsError = 'No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.';
+        songsError = 'Error al cargar el catálogo: $error';
         loadingSongs = false;
       });
     }
@@ -248,7 +249,8 @@ class _MainScreenState extends State<MainScreen> {
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
                 if (mounted) setState(() {});
               } catch (error) {
-                if (mounted) _message('No se pudo iniciar sesión. Revisa el correo y la contraseña.');
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) _message('No se pudo iniciar sesión: $error');
               }
             },
             child: const Text('Iniciar sesión'),
@@ -268,7 +270,8 @@ class _MainScreenState extends State<MainScreen> {
                       : '¡Cuenta creada correctamente!');
                 }
               } catch (error) {
-                if (mounted) _message('No se pudo crear la cuenta. Comprueba el correo y que la contraseña tenga al menos 6 caracteres.');
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) _message('No se pudo crear la cuenta: $error');
               }
             },
             child: const Text('Crear cuenta'),
