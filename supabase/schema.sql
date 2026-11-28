@@ -121,10 +121,6 @@ end $$;
 
 create policy "Profiles select own" on public.profiles
   for select to authenticated using (id = (select auth.uid()));
-create policy "Profiles update own safe fields" on public.profiles
-  for update to authenticated using (id = (select auth.uid()))
-  with check (id = (select auth.uid()) and role = (select role from public.profiles p where p.id = (select auth.uid())));
-
 create policy "Read approved songs or own submissions or moderator" on public.songs
   for select to anon, authenticated
   using (status = 'approved' or submitted_by = (select auth.uid()) or public.is_moderator());
@@ -164,7 +160,7 @@ create policy "Users manage songs in own repertoires" on public.repertoire_songs
 grant usage on schema public to anon, authenticated;
 grant select on public.songs to anon, authenticated;
 grant insert, update, delete on public.songs to authenticated;
-grant select, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
 grant select, insert, delete on public.favorites to authenticated;
 grant select, insert, update, delete on public.repertoires to authenticated;
 grant select, insert, update, delete on public.repertoire_songs to authenticated;
