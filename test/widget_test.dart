@@ -6,7 +6,7 @@ void main() {
     await tester.pumpWidget(const AlabanzaApp());
 
     expect(find.text('La música que une\na la iglesia.'), findsOneWidget);
-    expect(find.text('Canciones populares'), findsOneWidget);
+    expect(find.text('Canciones aprobadas'), findsOneWidget);
     expect(find.text('Buscar'), findsOneWidget);
   });
 }
