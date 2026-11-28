@@ -1,4 +1,4 @@
-name: Flutter checks
+name: Flutter checks and Android release
 
 permissions:
   contents: write
@@ -13,43 +13,55 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Install dependencies
         run: flutter pub get
+
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
       - name: Run tests
         run: flutter test
+
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name alabanza_music .
-      - name: Build Android APK
-        run: flutter build apk --debug
-      - name: Upload Android APK
+
+      - name: Build production Android APK
+        run: flutter build apk --release
+
+      - name: Upload production APK
         uses: actions/upload-artifact@v4
         with:
-          name: alabanza-music-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: alabanza-music-android-release
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 30
+
       - name: Publish APK download
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-debug-${{ github.run_number }}
-          name: Alabanza Music Android debug ${{ github.run_number }}
-          prerelease: true
-          files: build/app/outputs/flutter-apk/app-debug.apk
+          tag_name: alabanza-v1.0.0-build-${{ github.run_number }}
+          name: Alabanza Music v1.0.0 (build ${{ github.run_number }})
+          prerelease: false
+          make_latest: true
+          files: build/app/outputs/flutter-apk/app-release.apk
