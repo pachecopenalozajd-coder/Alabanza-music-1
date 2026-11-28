@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,39 +13,62 @@ Future<void> main() async {
     'SUPABASE_ANON_KEY',
     defaultValue: 'sb_publishable_FwtXHgp0TpSVbM8k_JecIw_TajUoedK',
   );
+
   await Supabase.initialize(url: url, anonKey: key);
   runApp(const AlabanzaApp());
 }
 
 class AlabanzaApp extends StatelessWidget {
   const AlabanzaApp({super.key});
+
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Alabanza Music',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF426B9A)),
-      scaffoldBackgroundColor: const Color(0xFFF6F8FC),
-    ),
-    home: const MainScreen(),
-  );
+        title: 'Alabanza Music',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF426B9A),
+          ),
+          scaffoldBackgroundColor: const Color(0xFFF6F8FC),
+        ),
+        home: const MainScreen(),
+      );
 }
 
 class Song {
-  final String title, artist, key, category;
-  const Song(this.title, this.artist, this.key, this.category);
+  final String id;
+  final String title;
+  final String artist;
+  final String key;
+  final String category;
+  final String lyrics;
+  final String chords;
+
+  const Song({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.key,
+    required this.category,
+    required this.lyrics,
+    required this.chords,
+  });
 
   factory Song.fromMap(Map<String, dynamic> row) => Song(
-    row['title'] as String? ?? 'Sin título',
-    row['artist'] as String? ?? 'Artista desconocido',
-    row['song_key'] as String? ?? '—',
-    row['category'] as String? ?? 'Adoración',
-  );
+        id: row['id']?.toString() ?? '',
+        title: row['title']?.toString() ?? 'Sin título',
+        artist: row['artist']?.toString() ?? 'Artista desconocido',
+        key: row['song_key']?.toString() ?? '—',
+        category: row['category']?.toString() ?? 'Adoración',
+        lyrics: row['lyrics']?.toString() ?? '',
+        chords: row['chords']?.toString() ?? '',
+      );
 }
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
+
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
@@ -52,22 +77,63 @@ class _MainScreenState extends State<MainScreen> {
   int tab = 0;
   String query = '';
   List<Song> catalogue = [];
+  Set<String> favoriteIds = {};
   bool loadingSongs = true;
+  bool loadingFavorites = false;
   String? songsError;
-  final title = TextEditingController();
+  StreamSubscription<AuthState>? authSubscription;
+
+  final titleController = TextEditingController();
+  final artistController = TextEditingController();
+  final keyController = TextEditingController();
+  final lyricsController = TextEditingController();
+  final chordsController = TextEditingController();
+  final sourceController = TextEditingController();
+
+  User? get currentUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (!mounted) return;
+      setState(() {});
+      _loadFavorites();
+      _loadSongs();
+    });
     _loadSongs();
+    _loadFavorites();
+  }
+
+  @override
+  void dispose() {
+    authSubscription?.cancel();
+    titleController.dispose();
+    artistController.dispose();
+    keyController.dispose();
+    lyricsController.dispose();
+    chordsController.dispose();
+    sourceController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSongs() async {
-    if (mounted) setState(() { loadingSongs = true; songsError = null; });
+    if (!mounted) return;
+    setState(() {
+      loadingSongs = true;
+      songsError = null;
+    });
     try {
       final rows = await Supabase.instance.client
           .from('songs')
-          .select('title, artist, category, song_key')
+          .select('id, title, artist, category, song_key, lyrics, chords')
           .eq('status', 'approved')
           .order('created_at', ascending: false);
       if (!mounted) return;
@@ -77,260 +143,793 @@ class _MainScreenState extends State<MainScreen> {
             .toList();
         loadingSongs = false;
       });
-    } catch (error) {
+    } catch (error, stack) {
+      debugPrint('Error cargando catálogo: $error\n$stack');
       if (!mounted) return;
-      debugPrint('Alabanza Music - error cargando catálogo: $error');
       setState(() {
-        songsError = 'Error al cargar el catálogo: $error';
+        songsError = _friendlyError(error);
         loadingSongs = false;
       });
     }
   }
-  final artist = TextEditingController();
-  final key = TextEditingController();
-  final content = TextEditingController();
 
-  @override
-  void dispose() {
-    title.dispose(); artist.dispose(); key.dispose(); content.dispose();
-    super.dispose();
+  Future<void> _loadFavorites() async {
+    final user = currentUser;
+    if (user == null) {
+      if (mounted) setState(() => favoriteIds = {});
+      return;
+    }
+    if (mounted) setState(() => loadingFavorites = true);
+    try {
+      final rows = await Supabase.instance.client
+          .from('favorites')
+          .select('song_id')
+          .eq('user_id', user.id);
+      if (!mounted) return;
+      setState(() {
+        favoriteIds = rows
+            .map<String>((row) => row['song_id'].toString())
+            .toSet();
+        loadingFavorites = false;
+      });
+    } catch (error) {
+      debugPrint('Error cargando favoritos: $error');
+      if (mounted) setState(() => loadingFavorites = false);
+    }
+  }
+
+  Future<void> _toggleFavorite(Song song) async {
+    final user = currentUser;
+    if (user == null) {
+      _showMessage('Inicia sesión para guardar canciones favoritas.');
+      return;
+    }
+    final wasFavorite = favoriteIds.contains(song.id);
+    setState(() {
+      if (wasFavorite) {
+        favoriteIds.remove(song.id);
+      } else {
+        favoriteIds.add(song.id);
+      }
+    });
+    try {
+      if (wasFavorite) {
+        await Supabase.instance.client
+            .from('favorites')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('song_id', song.id);
+      } else {
+        await Supabase.instance.client.from('favorites').insert({
+          'user_id': user.id,
+          'song_id': song.id,
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (wasFavorite) {
+          favoriteIds.add(song.id);
+        } else {
+          favoriteIds.remove(song.id);
+        }
+      });
+      _showMessage('No se pudo actualizar el favorito: ${_friendlyError(error)}');
+    }
+  }
+
+  String _friendlyError(Object error) {
+    final value = error.toString();
+    if (value.contains('SocketException') ||
+        value.contains('Failed host lookup') ||
+        value.contains('Network is unreachable')) {
+      return 'No hay conexión con el servidor. Comprueba Internet e inténtalo de nuevo.';
+    }
+    if (value.contains('relation') && value.contains('does not exist')) {
+      return 'Falta configurar la base de datos de Alabanza Music en Supabase.';
+    }
+    if (value.contains('permission denied') ||
+        value.contains('row-level security') ||
+        value.contains('RLS')) {
+      return 'Supabase ha bloqueado esta operación por sus permisos de seguridad.';
+    }
+    if (value.contains('Invalid login credentials')) {
+      return 'El correo o la contraseña no son correctos.';
+    }
+    if (value.contains('Email not confirmed')) {
+      return 'Confirma tu correo electrónico antes de iniciar sesión.';
+    }
+    return value.replaceFirst('Exception: ', '');
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _search(), _contribute(), _profile()];
+    final Widget page = switch (tab) {
+      0 => _home(),
+      1 => _search(),
+      2 => _contribute(),
+      _ => _profile(),
+    };
+
     return Scaffold(
-      body: SafeArea(child: pages[tab]),
+      body: SafeArea(child: page),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
+        onDestinationSelected: (index) => setState(() => tab = index),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Inicio',
+          ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
-          NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Aportar'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
+          NavigationDestination(
+            icon: Icon(Icons.add_circle_outline),
+            label: 'Aportar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Perfil',
+          ),
         ],
       ),
     );
   }
 
-  Widget _home() => CustomScrollView(slivers: [
-    SliverToBoxAdapter(child: Padding(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 46, height: 46, decoration: BoxDecoration(color: const Color(0xFFE5EDF8), borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.music_note, color: Color(0xFF315D91), size: 28)),
-          const SizedBox(width: 12),
-          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ALABANZA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 17, color: Color(0xFF14233B))),
-            Text('MUSIC', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 3, fontSize: 10, color: Color(0xFF6682A6))),
-          ]),
-          const Spacer(), IconButton(onPressed: () => setState(() => tab = 3), icon: const Icon(Icons.account_circle_outlined)),
-        ]),
-        const SizedBox(height: 28),
-        const Text('La música que une\na la iglesia.', style: TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-        const SizedBox(height: 10),
-        const Text('Encuentra canciones, tonos y recursos para tu próximo tiempo de alabanza.', style: TextStyle(color: Color(0xFF68778C), height: 1.45)),
-        const SizedBox(height: 22),
-        InkWell(onTap: () => setState(() => tab = 1), borderRadius: BorderRadius.circular(16), child: Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: const Row(children: [Icon(Icons.search, color: Color(0xFF6682A6)), SizedBox(width: 10), Text('Buscar canciones o artistas...', style: TextStyle(color: Color(0xFF9AA6B5)))]))),
-        const SizedBox(height: 22),
-        Container(width: double.infinity, padding: const EdgeInsets.all(21), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF203D64), Color(0xFF426B9A)]), borderRadius: BorderRadius.circular(22)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('PARA TU EQUIPO DE ALABANZA', style: TextStyle(color: Color(0xFFCFDDF0), fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.bold)),
-          SizedBox(height: 10), Text('Prepara el repertorio\ncon propósito.', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-          SizedBox(height: 12), Text('Canciones · Tonos · Acordes', style: TextStyle(color: Colors.white70, fontSize: 12)),
-        ])),
-        const SizedBox(height: 24),
-        Row(children: [const Text('Canciones aprobadas', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF14233B))), const Spacer(), TextButton(onPressed: _loadSongs, child: const Text('Actualizar'))]),
-      ]),
-    )),
-    SliverToBoxAdapter(child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: loadingSongs
-          ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-          : songsError != null
-              ? Column(children: [
-                  Text(songsError!, style: const TextStyle(color: Colors.red)),
-                  TextButton(onPressed: _loadSongs, child: const Text('Reintentar')),
-                ])
-              : catalogue.isEmpty
-                  ? const Padding(padding: EdgeInsets.all(18), child: Text('Todavía no hay canciones aprobadas. ¡Puedes ser de los primeros en aportar!'))
-                  : const SizedBox.shrink(),
-    )),
-    if (!loadingSongs && songsError == null && catalogue.isNotEmpty)
-      SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: SliverList(delegate: SliverChildBuilderDelegate((context, i) => _songTile(catalogue[i]), childCount: catalogue.length > 4 ? 4 : catalogue.length))),
-  ]);
+  Widget _home() => CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE5EDF8),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const Icon(Icons.music_note,
+                            color: Color(0xFF315D91), size: 28),
+                      ),
+                      const SizedBox(width: 12),
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('ALABANZA',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 2,
+                                  fontSize: 17,
+                                  color: Color(0xFF14233B))),
+                          Text('MUSIC',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 3,
+                                  fontSize: 10,
+                                  color: Color(0xFF6682A6))),
+                        ],
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () => setState(() => tab = 3),
+                        icon: const Icon(Icons.account_circle_outlined),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  const Text('La música que une\na la iglesia.',
+                      style: TextStyle(
+                          fontSize: 30,
+                          height: 1.12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF14233B))),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Encuentra canciones, tonos y recursos para tu próximo tiempo de alabanza.',
+                    style: TextStyle(
+                        color: Color(0xFF68778C), height: 1.45),
+                  ),
+                  const SizedBox(height: 22),
+                  InkWell(
+                    onTap: () => setState(() => tab = 1),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16)),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.search, color: Color(0xFF6682A6)),
+                          SizedBox(width: 10),
+                          Text('Buscar canciones o artistas...',
+                              style: TextStyle(color: Color(0xFF9AA6B5))),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(21),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [
+                        Color(0xFF203D64),
+                        Color(0xFF426B9A)
+                      ]),
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('PARA TU EQUIPO DE ALABANZA',
+                            style: TextStyle(
+                                color: Color(0xFFCFDDF0),
+                                fontSize: 10,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.bold)),
+                        SizedBox(height: 10),
+                        Text('Prepara el repertorio\ncon propósito.',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 23,
+                                fontWeight: FontWeight.bold)),
+                        SizedBox(height: 12),
+                        Text('Canciones · Tonos · Acordes',
+                            style: TextStyle(
+                                color: Colors.white70, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      const Text('Canciones aprobadas',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                              color: Color(0xFF14233B))),
+                      const Spacer(),
+                      TextButton(
+                          onPressed: _loadSongs,
+                          child: const Text('Actualizar')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _catalogueStatus(),
+            ),
+          ),
+          if (!loadingSongs && songsError == null && catalogue.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => _songTile(catalogue[index]),
+                  childCount: catalogue.length > 10 ? 10 : catalogue.length,
+                ),
+              ),
+            ),
+        ],
+      );
+
+  Widget _catalogueStatus() {
+    if (loadingSongs) {
+      return const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()));
+    }
+    if (songsError != null) {
+      return Column(children: [
+        Text(songsError!, style: const TextStyle(color: Colors.red)),
+        TextButton(onPressed: _loadSongs, child: const Text('Reintentar')),
+      ]);
+    }
+    if (catalogue.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Text(
+            'Todavía no hay canciones aprobadas. ¡Puedes ser de los primeros en aportar!'),
+      );
+    }
+    return const SizedBox.shrink();
+  }
 
   Widget _search() {
-    final found = catalogue.where((s) => '${s.title} ${s.artist} ${s.category}'.toLowerCase().contains(query.toLowerCase())).toList();
-    return Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Explorar canciones', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-      const SizedBox(height: 8), const Text('Busca por título, artista o categoría.', style: TextStyle(color: Color(0xFF77869A))),
-      const SizedBox(height: 18),
-      TextField(onChanged: (v) => setState(() => query = v), decoration: InputDecoration(hintText: '¿Qué canción buscas?', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
-      const SizedBox(height: 14),
-      Expanded(child: loadingSongs ? const Center(child: CircularProgressIndicator()) : songsError != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(songsError!), TextButton(onPressed: _loadSongs, child: const Text('Reintentar'))])) : found.isEmpty ? const Center(child: Text('No hay canciones aprobadas que coincidan.')) : ListView(children: found.map(_songTile).toList())),
-    ]));
+    final found = catalogue
+        .where((song) =>
+            '${song.title} ${song.artist} ${song.category}'
+                .toLowerCase()
+                .contains(query.toLowerCase()))
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Explorar canciones',
+              style: TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF14233B))),
+          const SizedBox(height: 8),
+          const Text('Busca por título, artista o categoría.',
+              style: TextStyle(color: Color(0xFF77869A))),
+          const SizedBox(height: 18),
+          TextField(
+            onChanged: (value) => setState(() => query = value),
+            decoration: InputDecoration(
+              hintText: '¿Qué canción buscas?',
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: loadingSongs
+                ? const Center(child: CircularProgressIndicator())
+                : songsError != null
+                    ? Center(
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                            Text(songsError!),
+                            TextButton(
+                                onPressed: _loadSongs,
+                                child: const Text('Reintentar')),
+                          ]))
+                    : found.isEmpty
+                        ? const Center(
+                            child: Text(
+                                'No hay canciones aprobadas que coincidan.'))
+                        : ListView(
+                            children: found.map(_songTile).toList()),
+          ),
+        ],
+      ),
+    );
   }
 
-  Widget _songTile(Song song) => Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10), child: ListTile(
-    leading: Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFEAF0F8), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.music_note, color: Color(0xFF426B9A))),
-    title: Text(song.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-    subtitle: Text('${song.artist} · ${song.category}'),
-    trailing: Chip(label: Text(song.key)),
-    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SongDetail(song: song))),
-  ));
+  Widget _songTile(Song song) => Card(
+        color: Colors.white,
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 10),
+        child: ListTile(
+          leading: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+                color: const Color(0xFFEAF0F8),
+                borderRadius: BorderRadius.circular(13)),
+            child: const Icon(Icons.music_note,
+                color: Color(0xFF426B9A)),
+          ),
+          title: Text(song.title,
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text('${song.artist} · ${song.category}'),
+          trailing: Chip(label: Text(song.key)),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => SongDetail(
+                song: song,
+                isFavorite: favoriteIds.contains(song.id),
+                onToggleFavorite: () => _toggleFavorite(song),
+              ),
+            ),
+          ),
+        ),
+      );
 
-  Widget _contribute() => ListView(padding: const EdgeInsets.all(22), children: [
-    const Text('Aporta una canción', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-    const SizedBox(height: 8), const Text('Comparte recursos con la comunidad. Cada propuesta será revisada antes de publicarse.', style: TextStyle(color: Color(0xFF77869A), height: 1.45)),
-    const SizedBox(height: 22),
-    _field(title, 'Título de la canción'), const SizedBox(height: 12),
-    _field(artist, 'Artista o ministerio'), const SizedBox(height: 12),
-    _field(key, 'Tonalidad (opcional)'), const SizedBox(height: 12),
-    _field(content, 'Letra, acordes o enlace (opcional)', lines: 5), const SizedBox(height: 18),
-    FilledButton.icon(onPressed: _submitSong, icon: const Icon(Icons.send), label: const Text('Enviar para revisión')),
-    const SizedBox(height: 10), const Center(child: Text('Publicación sujeta a moderación', style: TextStyle(fontSize: 12, color: Color(0xFF8A97A8)))),
-  ]);
+  Widget _contribute() => ListView(
+        padding: const EdgeInsets.all(22),
+        children: [
+          const Text('Aporta una canción',
+              style: TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF14233B))),
+          const SizedBox(height: 8),
+          const Text(
+              'Comparte recursos con la comunidad. Cada propuesta será revisada antes de publicarse.',
+              style: TextStyle(
+                  color: Color(0xFF77869A), height: 1.45)),
+          const SizedBox(height: 22),
+          _field(titleController, 'Título de la canción'),
+          const SizedBox(height: 12),
+          _field(artistController, 'Artista o ministerio'),
+          const SizedBox(height: 12),
+          _field(keyController, 'Tonalidad (opcional)'),
+          const SizedBox(height: 12),
+          _field(lyricsController, 'Letra (opcional)', lines: 5),
+          const SizedBox(height: 12),
+          _field(chordsController, 'Acordes (opcional)', lines: 4),
+          const SizedBox(height: 12),
+          _field(sourceController, 'Enlace de referencia (opcional)'),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+              onPressed: _submitSong,
+              icon: const Icon(Icons.send),
+              label: const Text('Enviar para revisión')),
+          const SizedBox(height: 10),
+          const Center(
+              child: Text('Publicación sujeta a moderación',
+                  style: TextStyle(
+                      fontSize: 12, color: Color(0xFF8A97A8)))),
+        ],
+      );
 
-  Widget _field(TextEditingController c, String hint, {int lines = 1}) => TextField(controller: c, maxLines: lines, decoration: InputDecoration(hintText: hint, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)));
+  Widget _field(TextEditingController controller, String hint,
+          {int lines = 1}) =>
+      TextField(
+        controller: controller,
+        maxLines: lines,
+        decoration: InputDecoration(
+          hintText: hint,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none),
+        ),
+      );
 
   Widget _profile() {
-    final user = _signedInUser;
-    return Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Tu espacio', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-      const SizedBox(height: 18),
-      const CircleAvatar(radius: 34, backgroundColor: Color(0xFFE5EDF8), child: Icon(Icons.person, size: 36, color: Color(0xFF426B9A))),
-      const SizedBox(height: 14),
-      Text(user == null ? 'Bienvenido a Alabanza Music' : user.email ?? 'Cuenta conectada', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 6),
-      Text(user == null ? 'Inicia sesión para enviar canciones y gestionar tus aportaciones.' : 'Tu cuenta ya puede enviar canciones para revisión.', style: const TextStyle(color: Color(0xFF77869A), height: 1.5)),
-      const SizedBox(height: 22),
-      if (user == null)
-        FilledButton.icon(onPressed: _showAuthDialog, icon: const Icon(Icons.login), label: const Text('Iniciar sesión o registrarme'))
-      else
-        OutlinedButton.icon(onPressed: () async {
-          await Supabase.instance.client.auth.signOut();
-          if (mounted) setState(() {});
-        }, icon: const Icon(Icons.logout), label: const Text('Cerrar sesión')),
-      const SizedBox(height: 18),
-      const ListTile(leading: Icon(Icons.favorite_border), title: Text('Canciones favoritas')),
-      const ListTile(leading: Icon(Icons.queue_music), title: Text('Tus repertorios')),
-      const ListTile(leading: Icon(Icons.cloud_upload_outlined), title: Text('Tus aportaciones')),
-    ]));
-  }
-
-  User? get _signedInUser {
-    try {
-      return Supabase.instance.client.auth.currentUser;
-    } catch (_) {
-      return null;
-    }
+    final user = currentUser;
+    final favorites =
+        catalogue.where((song) => favoriteIds.contains(song.id)).toList();
+    return ListView(
+      padding: const EdgeInsets.all(22),
+      children: [
+        const Text('Tu espacio',
+            style: TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF14233B))),
+        const SizedBox(height: 18),
+        const CircleAvatar(
+            radius: 34,
+            backgroundColor: Color(0xFFE5EDF8),
+            child: Icon(Icons.person,
+                size: 36, color: Color(0xFF426B9A))),
+        const SizedBox(height: 14),
+        Text(
+            user == null
+                ? 'Bienvenido a Alabanza Music'
+                : user.email ?? 'Cuenta conectada',
+            style: const TextStyle(
+                fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Text(
+          user == null
+              ? 'Inicia sesión para guardar favoritos y enviar canciones.'
+              : 'Tu cuenta ya puede guardar favoritos y enviar canciones.',
+          style: const TextStyle(
+              color: Color(0xFF77869A), height: 1.5),
+        ),
+        const SizedBox(height: 22),
+        if (user == null)
+          FilledButton.icon(
+              onPressed: _showAuthDialog,
+              icon: const Icon(Icons.login),
+              label: const Text('Iniciar sesión o registrarme'))
+        else
+          OutlinedButton.icon(
+            onPressed: () async {
+              try {
+                await Supabase.instance.client.auth.signOut();
+              } catch (error) {
+                _showMessage(_friendlyError(error));
+              }
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text('Cerrar sesión'),
+          ),
+        const SizedBox(height: 24),
+        Row(children: [
+          const Text('Tus canciones favoritas',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          IconButton(
+              onPressed: _loadFavorites,
+              icon: const Icon(Icons.refresh)),
+        ]),
+        if (loadingFavorites)
+          const Center(child: CircularProgressIndicator())
+        else if (user == null)
+          const Text('Inicia sesión para consultar tus favoritos.')
+        else if (favorites.isEmpty)
+          const Text('Aún no has guardado canciones.')
+        else
+          ...favorites.map(_songTile),
+        const SizedBox(height: 20),
+        const Text(
+          'Los repertorios personalizados estarán disponibles en una próxima actualización.',
+          style: TextStyle(color: Color(0xFF77869A)),
+        ),
+      ],
+    );
   }
 
   Future<void> _showAuthDialog() async {
     final emailController = TextEditingController();
     final passwordController = TextEditingController();
+    var busy = false;
+    String? errorText;
+
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Tu cuenta'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Correo electrónico')),
-          TextField(controller: passwordController, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
-        ]),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              try {
-                await Supabase.instance.client.auth.signInWithPassword(
-                  email: emailController.text.trim(),
-                  password: passwordController.text,
-                );
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) setState(() {});
-              } catch (error) {
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) _message('No se pudo iniciar sesión: $error');
-              }
-            },
-            child: const Text('Iniciar sesión'),
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Tu cuenta'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration:
+                    const InputDecoration(labelText: 'Correo electrónico'),
+              ),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration:
+                    const InputDecoration(labelText: 'Contraseña'),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 10),
+                Text(errorText!,
+                    style: const TextStyle(color: Colors.red)),
+              ],
+            ],
           ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                final response = await Supabase.instance.client.auth.signUp(
-                  email: emailController.text.trim(),
-                  password: passwordController.text,
-                );
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) {
-                  setState(() {});
-                  _message(response.session == null
-                      ? 'Cuenta creada. Revisa tu correo para confirmar el registro y después inicia sesión.'
-                      : '¡Cuenta creada correctamente!');
-                }
-              } catch (error) {
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) _message('No se pudo crear la cuenta: $error');
-              }
-            },
-            child: const Text('Crear cuenta'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (!_validCredentials(
+                          emailController.text, passwordController.text)) {
+                        setDialogState(() => errorText =
+                            'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
+                        return;
+                      }
+                      setDialogState(() {
+                        busy = true;
+                        errorText = null;
+                      });
+                      try {
+                        await Supabase.instance.client.auth
+                            .signInWithPassword(
+                          email: emailController.text.trim(),
+                          password: passwordController.text,
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.of(dialogContext).pop();
+                        }
+                      } catch (error) {
+                        setDialogState(() {
+                          busy = false;
+                          errorText = _friendlyError(error);
+                        });
+                      }
+                    },
+              child: const Text('Iniciar sesión'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (!_validCredentials(
+                          emailController.text, passwordController.text)) {
+                        setDialogState(() => errorText =
+                            'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
+                        return;
+                      }
+                      setDialogState(() {
+                        busy = true;
+                        errorText = null;
+                      });
+                      try {
+                        final response =
+                            await Supabase.instance.client.auth.signUp(
+                          email: emailController.text.trim(),
+                          password: passwordController.text,
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop();
+                        if (response.session == null && mounted) {
+                          _showMessage(
+                              'Cuenta creada. Revisa tu correo para confirmar el registro y después inicia sesión.');
+                        } else if (mounted) {
+                          _showMessage('¡Cuenta creada correctamente!');
+                        }
+                      } catch (error) {
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() {
+                          busy = false;
+                          errorText = _friendlyError(error);
+                        });
+                      }
+                    },
+              child: const Text('Crear cuenta'),
+            ),
+          ],
+        ),
       ),
     );
     emailController.dispose();
     passwordController.dispose();
   }
 
+  bool _validCredentials(String email, String password) {
+    final normalized = email.trim();
+    return normalized.contains('@') &&
+        normalized.contains('.') &&
+        password.length >= 6;
+  }
+
   Future<void> _submitSong() async {
-    if (title.text.trim().isEmpty) {
-      _message('Escribe al menos el título de la canción.');
+    if (titleController.text.trim().isEmpty) {
+      _showMessage('Escribe al menos el título de la canción.');
       return;
     }
-    final user = _signedInUser;
+    final user = currentUser;
     if (user == null) {
       setState(() => tab = 3);
-      _message('Primero inicia sesión o crea una cuenta desde tu perfil.');
+      _showMessage(
+          'Primero inicia sesión o crea una cuenta desde tu perfil.');
       return;
     }
     try {
       await Supabase.instance.client.from('songs').insert({
-        'title': title.text.trim(),
-        'artist': artist.text.trim().isEmpty ? null : artist.text.trim(),
-        'song_key': key.text.trim().isEmpty ? null : key.text.trim(),
-        'lyrics': content.text.trim().isEmpty ? null : content.text.trim(),
+        'title': titleController.text.trim(),
+        'artist': artistController.text.trim().isEmpty
+            ? null
+            : artistController.text.trim(),
+        'song_key':
+            keyController.text.trim().isEmpty ? null : keyController.text.trim(),
+        'lyrics': lyricsController.text.trim().isEmpty
+            ? null
+            : lyricsController.text.trim(),
+        'chords': chordsController.text.trim().isEmpty
+            ? null
+            : chordsController.text.trim(),
+        'source_url': sourceController.text.trim().isEmpty
+            ? null
+            : sourceController.text.trim(),
         'submitted_by': user.id,
         'status': 'pending',
       });
-      title.clear();
-      artist.clear();
-      key.clear();
-      content.clear();
-      if (mounted) _message('¡Canción enviada! Quedará pendiente hasta que sea revisada.');
+      titleController.clear();
+      artistController.clear();
+      keyController.clear();
+      lyricsController.clear();
+      chordsController.clear();
+      sourceController.clear();
+      if (mounted) {
+        _showMessage(
+            '¡Canción enviada! Quedará pendiente hasta que sea revisada.');
+      }
     } catch (error) {
-      if (mounted) _message('No se pudo enviar. Comprueba tu conexión e inténtalo de nuevo.');
+      if (mounted) {
+        _showMessage('No se pudo enviar: ${_friendlyError(error)}');
+      }
     }
   }
 
-  void _message(String message) => showDialog<void>(context: context, builder: (_) => AlertDialog(content: Text(message), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido'))]));
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
 class SongDetail extends StatelessWidget {
   final Song song;
-  const SongDetail({super.key, required this.song});
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+
+  const SongDetail({
+    super.key,
+    required this.song,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+  });
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Canción')),
-    body: Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(song.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Color(0xFF14233B))),
-      const SizedBox(height: 7), Text(song.artist, style: const TextStyle(color: Color(0xFF77869A))),
-      const SizedBox(height: 22), Chip(label: Text('Tonalidad: ${song.key}')),
-      const SizedBox(height: 18),
-      Container(width: double.infinity, padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Letra y acordes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        SizedBox(height: 10), Text('El contenido se añadirá al catálogo cuando esté verificado y autorizado para su publicación.', style: TextStyle(color: Color(0xFF77869A), height: 1.5)),
-      ])),
-    ])),
-  );
+        appBar: AppBar(
+          title: const Text('Canción'),
+          actions: [
+            IconButton(
+              tooltip: isFavorite
+                  ? 'Quitar de favoritos'
+                  : 'Añadir a favoritos',
+              onPressed: onToggleFavorite,
+              icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(22),
+          children: [
+            Text(song.title,
+                style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF14233B))),
+            const SizedBox(height: 7),
+            Text(song.artist,
+                style: const TextStyle(color: Color(0xFF77869A))),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, children: [
+              Chip(label: Text('Tonalidad: ${song.key}')),
+              Chip(label: Text(song.category)),
+            ]),
+            const SizedBox(height: 18),
+            if (song.chords.trim().isNotEmpty)
+              _contentCard('Acordes', song.chords),
+            if (song.lyrics.trim().isNotEmpty)
+              _contentCard('Letra', song.lyrics),
+            if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18)),
+                child: const Text(
+                  'Esta canción todavía no tiene letra ni acordes publicados.',
+                  style: TextStyle(
+                      color: Color(0xFF77869A), height: 1.5),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _contentCard(String heading, String body) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(heading,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 17)),
+            const SizedBox(height: 12),
+            SelectableText(body,
+                style: const TextStyle(height: 1.6, fontSize: 15)),
+          ],
+        ),
+      );
 }
