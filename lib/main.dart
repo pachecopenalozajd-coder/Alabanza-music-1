@@ -981,6 +981,7 @@ class _MainScreenState extends State<MainScreen> {
                             await Supabase.instance.client.auth.signUp(
                           email: emailController.text.trim(),
                           password: passwordController.text,
+                          emailRedirectTo: 'io.supabase.alabanza_music://login-callback/',
                         );
                         if (!dialogContext.mounted) return;
                         Navigator.of(dialogContext).pop();
