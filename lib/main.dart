@@ -212,7 +212,7 @@ class _MainScreenState extends State<MainScreen> {
       }
       return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         if (wasFavorite) {
           favoriteIds.add(song.id);
