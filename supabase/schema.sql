@@ -53,6 +53,19 @@ create table if not exists public.repertoire_songs (
   primary key (repertoire_id, song_id)
 );
 
+-- Migración compatible con la primera versión del esquema si ya existía.
+alter table public.profiles
+  add column if not exists role text not null default 'member'
+    check (role in ('member','moderator','admin'));
+alter table public.profiles
+  add column if not exists updated_at timestamptz not null default now();
+
+alter table public.songs
+  add column if not exists review_note text;
+alter table public.songs
+  add column if not exists updated_at timestamptz not null default now();
+
+
 create index if not exists songs_status_created_idx on public.songs(status, created_at desc);
 create index if not exists songs_title_idx on public.songs using gin (to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(artist,'')));
 create index if not exists repertoires_user_idx on public.repertoires(user_id, created_at desc);
