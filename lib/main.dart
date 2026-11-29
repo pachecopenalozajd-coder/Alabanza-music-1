@@ -138,6 +138,14 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<void> _loadSongs() async {
     if (!mounted) return;
+    if (currentUser == null) {
+      setState(() {
+        catalogue = [];
+        loadingSongs = false;
+        songsError = null;
+      });
+      return;
+    }
     setState(() {
       loadingSongs = true;
       songsError = null;
