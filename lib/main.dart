@@ -907,8 +907,9 @@ class _MainScreenState extends State<MainScreen> {
             TextButton(
               onPressed: busy ? null : () async {
                 final email = emailController.text.trim();
-                if (!email.contains('@') || !email.split('@').last.contains('.')) {
-                  setDialogState(() => errorText = 'Escribe primero un correo electrónico válido.');
+                if (!_validCredentials(email, passwordController.text)) {
+                  setDialogState(() => errorText =
+                      'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
                   return;
                 }
                 setDialogState(() { busy = true; errorText = null; });
@@ -916,7 +917,7 @@ class _MainScreenState extends State<MainScreen> {
                   await Supabase.instance.client.auth.resetPasswordForEmail(email);
                   if (!dialogContext.mounted) return;
                   Navigator.of(dialogContext).pop();
-                  _showMessage('Te hemos enviado un enlace para restablecer la contraseña.');
+                  _showMessage('Si el correo está registrado, recibirás instrucciones para recuperar la contraseña.');
                 } catch (error) {
                   if (!dialogContext.mounted) return;
                   setDialogState(() { busy = false; errorText = _friendlyError(error); });
@@ -925,80 +926,53 @@ class _MainScreenState extends State<MainScreen> {
               child: const Text('Recuperar contraseña'),
             ),
             TextButton(
-              onPressed: busy
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(),
+              onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
               child: const Text('Cancelar'),
             ),
             TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (!_validCredentials(
-                          emailController.text, passwordController.text)) {
-                        setDialogState(() => errorText =
-                            'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
-                        return;
-                      }
-                      setDialogState(() {
-                        busy = true;
-                        errorText = null;
-                      });
-                      try {
-                        await Supabase.instance.client.auth
-                            .signInWithPassword(
-                          email: emailController.text.trim(),
-                          password: passwordController.text,
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop();
-                        }
-                      } catch (error) {
-                        setDialogState(() {
-                          busy = false;
-                          errorText = _friendlyError(error);
-                        });
-                      }
-                    },
+              onPressed: busy ? null : () async {
+                final email = emailController.text.trim();
+                if (!_validCredentials(email, passwordController.text)) {
+                  setDialogState(() => errorText =
+                      'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
+                  return;
+                }
+                setDialogState(() { busy = true; errorText = null; });
+                try {
+                  await Supabase.instance.client.auth.signInWithPassword(
+                    email: email,
+                    password: passwordController.text,
+                  );
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                } catch (error) {
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
+                }
+              },
               child: const Text('Iniciar sesión'),
             ),
             FilledButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (!_validCredentials(
-                          emailController.text, passwordController.text)) {
-                        setDialogState(() => errorText =
-                            'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
-                        return;
-                      }
-                      setDialogState(() {
-                        busy = true;
-                        errorText = null;
-                      });
-                      try {
-                        final response =
-                            await Supabase.instance.client.auth.signUp(
-                          email: emailController.text.trim(),
-                          password: passwordController.text,
-                          emailRedirectTo: 'io.supabase.alabanzamusic://login-callback/',
-                        );
-                        if (!dialogContext.mounted) return;
-                        Navigator.of(dialogContext).pop();
-                        if (response.session == null && mounted) {
-                          _showMessage(
-                              'Cuenta creada. Revisa tu correo para confirmar el registro y después inicia sesión.');
-                        } else if (mounted) {
-                          _showMessage('¡Cuenta creada correctamente!');
-                        }
-                      } catch (error) {
-                        if (!dialogContext.mounted) return;
-                        setDialogState(() {
-                          busy = false;
-                          errorText = _friendlyError(error);
-                        });
-                      }
-                    },
+              onPressed: busy ? null : () async {
+                final email = emailController.text.trim();
+                if (!_validCredentials(email, passwordController.text)) {
+                  setDialogState(() => errorText =
+                      'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
+                  return;
+                }
+                setDialogState(() { busy = true; errorText = null; });
+                try {
+                  await Supabase.instance.client.auth.signUp(
+                    email: email,
+                    password: passwordController.text,
+                  );
+                  if (!dialogContext.mounted) return;
+                  Navigator.of(dialogContext).pop();
+                  await _showEmailOtpDialog(email);
+                } catch (error) {
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
+                }
+              },
               child: const Text('Crear cuenta'),
             ),
           ],
@@ -1007,6 +981,91 @@ class _MainScreenState extends State<MainScreen> {
     );
     emailController.dispose();
     passwordController.dispose();
+  }
+
+  Future<void> _showEmailOtpDialog(String email) async {
+    final codeController = TextEditingController();
+    var busy = false;
+    String? errorText;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Verifica tu correo'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Hemos enviado un código de 6 dígitos a $email. Escríbelo aquí para activar tu cuenta.'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: codeController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                textAlign: TextAlign.center,
+                decoration: const InputDecoration(
+                  labelText: 'Código de verificación',
+                  hintText: '123456',
+                  counterText: '',
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 10),
+                Text(errorText!, style: const TextStyle(color: Colors.red)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () async {
+                setDialogState(() { busy = true; errorText = null; });
+                try {
+                  await Supabase.instance.client.auth.resend(
+                    type: OtpType.signup,
+                    email: email,
+                  );
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() {
+                    busy = false;
+                    errorText = 'Hemos enviado otro código. Revisa también la carpeta de spam.';
+                  });
+                } catch (error) {
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
+                }
+              },
+              child: const Text('Reenviar código'),
+            ),
+            FilledButton(
+              onPressed: busy ? null : () async {
+                final token = codeController.text.trim();
+                if (token.length != 6 || int.tryParse(token) == null) {
+                  setDialogState(() => errorText = 'Introduce los 6 dígitos del correo.');
+                  return;
+                }
+                setDialogState(() { busy = true; errorText = null; });
+                try {
+                  await Supabase.instance.client.auth.verifyOTP(
+                    email: email,
+                    token: token,
+                    type: OtpType.signup,
+                  );
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                  if (mounted) _showMessage('¡Correo verificado! Tu cuenta de Alabanza Music está lista.');
+                } catch (error) {
+                  if (!dialogContext.mounted) return;
+                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
+                }
+              },
+              child: const Text('Verificar código'),
+            ),
+          ],
+        ),
+      ),
+    );
+    codeController.dispose();
   }
 
   bool _validCredentials(String email, String password) {
