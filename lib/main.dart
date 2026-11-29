@@ -961,13 +961,20 @@ class _MainScreenState extends State<MainScreen> {
                 }
                 setDialogState(() { busy = true; errorText = null; });
                 try {
-                  await Supabase.instance.client.auth.signUp(
+                  final response = await Supabase.instance.client.auth.signUp(
                     email: email,
                     password: passwordController.text,
                   );
                   if (!dialogContext.mounted) return;
+                  if (response.session == null) {
+                    setDialogState(() {
+                      busy = false;
+                      errorText = 'Supabase todavía exige confirmar el correo. Desactiva Confirm email para permitir el acceso directo.';
+                    });
+                    return;
+                  }
                   Navigator.of(dialogContext).pop();
-                  await _showEmailOtpDialog(email);
+                  if (mounted) _showMessage('¡Cuenta creada! Bienvenido a Alabanza Music.');
                 } catch (error) {
                   if (!dialogContext.mounted) return;
                   setDialogState(() { busy = false; errorText = _friendlyError(error); });
