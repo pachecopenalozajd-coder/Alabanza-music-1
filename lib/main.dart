@@ -966,15 +966,18 @@ class _MainScreenState extends State<MainScreen> {
                     password: passwordController.text,
                   );
                   if (!dialogContext.mounted) return;
+
+                  // Con Confirm email activado, Supabase devuelve user sin session.
+                  // En ese caso abrimos el diálogo OTP que ya incluye verificar y reenviar.
+                  Navigator.of(dialogContext).pop();
                   if (response.session == null) {
-                    setDialogState(() {
-                      busy = false;
-                      errorText = 'Supabase todavía exige confirmar el correo. Desactiva Confirm email para permitir el acceso directo.';
-                    });
+                    await _showEmailOtpDialog(email);
                     return;
                   }
-                  Navigator.of(dialogContext).pop();
-                  if (mounted) _showMessage('¡Cuenta creada! Bienvenido a Alabanza Music.');
+
+                  if (mounted) {
+                    _showMessage('¡Cuenta creada! Bienvenido a Alabanza Music.');
+                  }
                 } catch (error) {
                   if (!dialogContext.mounted) return;
                   setDialogState(() { busy = false; errorText = _friendlyError(error); });
