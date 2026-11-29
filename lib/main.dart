@@ -381,6 +381,47 @@ class _MainScreenState extends State<MainScreen> {
       _ => _profile(),
     };
 
+    // La aplicación es una biblioteca privada: sin sesión solo se muestra el acceso.
+    if (currentUser == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF6F8FC),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE5EDF8),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: const Icon(Icons.music_note, size: 44, color: Color(0xFF315D91)),
+                  ),
+                  const SizedBox(height: 22),
+                  const Text('ALABANZA MUSIC',
+                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF14233B))),
+                  const SizedBox(height: 10),
+                  const Text('Tu biblioteca privada de canciones, acordes y repertorios.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Color(0xFF68778C), height: 1.5)),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _showAuthDialog,
+                    icon: const Icon(Icons.lock_open),
+                    label: const Text('Entrar a mi biblioteca'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       body: SafeArea(child: page),
       bottomNavigationBar: NavigationBar(
@@ -975,7 +1016,7 @@ class _MainScreenState extends State<MainScreen> {
     if (user == null) {
       setState(() => tab = 3);
       _showMessage(
-          'Primero inicia sesión o crea una cuenta desde tu perfil.');
+          'Inicia sesión desde tu perfil para continuar.');
       return;
     }
     try {
