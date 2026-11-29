@@ -759,7 +759,7 @@ class _MainScreenState extends State<MainScreen> {
           FilledButton.icon(
               onPressed: _showAuthDialog,
               icon: const Icon(Icons.login),
-              label: const Text('Iniciar sesión o registrarme'))
+              label: const Text('Iniciar sesión'))
         else
           OutlinedButton.icon(
             onPressed: () async {
@@ -907,9 +907,8 @@ class _MainScreenState extends State<MainScreen> {
             TextButton(
               onPressed: busy ? null : () async {
                 final email = emailController.text.trim();
-                if (!_validCredentials(email, passwordController.text)) {
-                  setDialogState(() => errorText =
-                      'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
+                if (!_validEmail(email)) {
+                  setDialogState(() => errorText = 'Introduce un correo electrónico válido.');
                   return;
                 }
                 setDialogState(() { busy = true; errorText = null; });
@@ -951,40 +950,6 @@ class _MainScreenState extends State<MainScreen> {
               },
               child: const Text('Iniciar sesión'),
             ),
-            FilledButton(
-              onPressed: busy ? null : () async {
-                final email = emailController.text.trim();
-                if (!_validCredentials(email, passwordController.text)) {
-                  setDialogState(() => errorText =
-                      'Introduce un correo válido y una contraseña de al menos 6 caracteres.');
-                  return;
-                }
-                setDialogState(() { busy = true; errorText = null; });
-                try {
-                  final response = await Supabase.instance.client.auth.signUp(
-                    email: email,
-                    password: passwordController.text,
-                  );
-                  if (!dialogContext.mounted) return;
-
-                  // Con Confirm email activado, Supabase devuelve user sin session.
-                  // En ese caso abrimos el diálogo OTP que ya incluye verificar y reenviar.
-                  Navigator.of(dialogContext).pop();
-                  if (response.session == null) {
-                    await _showEmailOtpDialog(email);
-                    return;
-                  }
-
-                  if (mounted) {
-                    _showMessage('¡Cuenta creada! Bienvenido a Alabanza Music.');
-                  }
-                } catch (error) {
-                  if (!dialogContext.mounted) return;
-                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
-                }
-              },
-              child: const Text('Crear cuenta'),
-            ),
           ],
         ),
       ),
@@ -993,97 +958,13 @@ class _MainScreenState extends State<MainScreen> {
     passwordController.dispose();
   }
 
-  Future<void> _showEmailOtpDialog(String email) async {
-    final codeController = TextEditingController();
-    var busy = false;
-    String? errorText;
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Verifica tu correo'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Hemos enviado un código de 6 dígitos a $email. Escríbelo aquí para activar tu cuenta.'),
-              const SizedBox(height: 16),
-              TextField(
-                controller: codeController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'Código de verificación',
-                  hintText: '123456',
-                  counterText: '',
-                ),
-              ),
-              if (errorText != null) ...[
-                const SizedBox(height: 10),
-                Text(errorText!, style: const TextStyle(color: Colors.red)),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () async {
-                setDialogState(() { busy = true; errorText = null; });
-                try {
-                  await Supabase.instance.client.auth.resend(
-                    type: OtpType.signup,
-                    email: email,
-                  );
-                  if (!dialogContext.mounted) return;
-                  setDialogState(() {
-                    busy = false;
-                    errorText = 'Hemos enviado otro código. Revisa también la carpeta de spam.';
-                  });
-                } catch (error) {
-                  if (!dialogContext.mounted) return;
-                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
-                }
-              },
-              child: const Text('Reenviar código'),
-            ),
-            FilledButton(
-              onPressed: busy ? null : () async {
-                final token = codeController.text.trim();
-                if (token.length != 6 || int.tryParse(token) == null) {
-                  setDialogState(() => errorText = 'Introduce los 6 dígitos del correo.');
-                  return;
-                }
-                setDialogState(() { busy = true; errorText = null; });
-                try {
-                  await Supabase.instance.client.auth.verifyOTP(
-                    email: email,
-                    token: token,
-                    type: OtpType.signup,
-                  );
-                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                  if (mounted) _showMessage('¡Correo verificado! Tu cuenta de Alabanza Music está lista.');
-                } catch (error) {
-                  if (!dialogContext.mounted) return;
-                  setDialogState(() { busy = false; errorText = _friendlyError(error); });
-                }
-              },
-              child: const Text('Verificar código'),
-            ),
-          ],
-        ),
-      ),
-    );
-    codeController.dispose();
-  }
-
-  bool _validCredentials(String email, String password) {
+  bool _validEmail(String email) {
     final normalized = email.trim();
-    return normalized.contains('@') &&
-        normalized.contains('.') &&
-        password.length >= 6;
+    return normalized.contains('@') && normalized.contains('.');
   }
+
+  bool _validCredentials(String email, String password) =>
+      _validEmail(email) && password.length >= 6;
 
   Future<void> _submitSong() async {
     if (titleController.text.trim().isEmpty) {
@@ -1165,6 +1046,15 @@ class SongDetail extends StatefulWidget {
 class _SongDetailState extends State<SongDetail> {
   late bool isFavorite;
   bool updatingFavorite = false;
+  bool liveMode = false;
+  int transpose = 0;
+
+  static const List<String> _sharpNotes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  static const Map<String, int> _noteValues = {
+    'C': 0, 'B#': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,
+    'E': 4, 'Fb': 4, 'F': 5, 'E#': 5, 'F#': 6, 'Gb': 6, 'G': 7,
+    'G#': 8, 'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11, 'Cb': 11,
+  };
 
   @override
   void initState() {
@@ -1172,94 +1062,120 @@ class _SongDetailState extends State<SongDetail> {
     isFavorite = widget.isFavorite;
   }
 
+  String _transposeNote(String note, int amount) {
+    final value = _noteValues[note];
+    if (value == null) return note;
+    return _sharpNotes[(value + amount % 12 + 12) % 12];
+  }
+
+  String _transposeChordSheet(String source) {
+    if (transpose == 0) return source;
+    final chordRoot = RegExp(
+      r'(?<![A-Za-z])([A-G])([#b]?)(?=(?:m|maj|min|dim|aug|sus|add|6|7|9|11|13|\+|°|/|\b))',
+    );
+    return source.replaceAllMapped(chordRoot, (match) {
+      final original = '${match.group(1)}${match.group(2) ?? ''}';
+      return _transposeNote(original, transpose);
+    });
+  }
+
+  String _displayKey(String source) {
+    if (source.trim().isEmpty || source == '—' || transpose == 0) {
+      return source.isEmpty ? '—' : source;
+    }
+    final match = RegExp(r'^([A-G])([#b]?)(.*)$').firstMatch(source.trim());
+    if (match == null) return source;
+    final root = '${match.group(1)}${match.group(2) ?? ''}';
+    return '${_transposeNote(root, transpose)}${match.group(3) ?? ''}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
+    final background = liveMode ? const Color(0xFF101722) : const Color(0xFFF6F8FC);
+    final foreground = liveMode ? Colors.white : const Color(0xFF14233B);
+    final muted = liveMode ? Colors.white70 : const Color(0xFF77869A);
     return Scaffold(
+      backgroundColor: background,
       appBar: AppBar(
-        title: const Text('Canción'),
+        backgroundColor: liveMode ? const Color(0xFF101722) : null,
+        foregroundColor: liveMode ? Colors.white : null,
+        title: Text(liveMode ? 'Modo directo' : 'Canción'),
         actions: [
           IconButton(
-            tooltip: 'Añadir a repertorio',
-            onPressed: widget.onAddToRepertoire,
-            icon: const Icon(Icons.playlist_add),
+            tooltip: liveMode ? 'Salir del modo directo' : 'Modo directo',
+            onPressed: () => setState(() => liveMode = !liveMode),
+            icon: Icon(liveMode ? Icons.visibility_off : Icons.visibility),
           ),
+          IconButton(tooltip: 'Añadir a repertorio', onPressed: widget.onAddToRepertoire, icon: const Icon(Icons.playlist_add)),
           IconButton(
             tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
-            onPressed: updatingFavorite
-                ? null
-                : () async {
-                    setState(() => updatingFavorite = true);
-                    final saved = await widget.onToggleFavorite();
-                    if (!mounted) return;
-                    setState(() {
-                      if (saved) isFavorite = !isFavorite;
-                      updatingFavorite = false;
-                    });
-                  },
+            onPressed: updatingFavorite ? null : () async {
+              setState(() => updatingFavorite = true);
+              final saved = await widget.onToggleFavorite();
+              if (!mounted) return;
+              setState(() { if (saved) isFavorite = !isFavorite; updatingFavorite = false; });
+            },
             icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(22),
+        padding: EdgeInsets.all(liveMode ? 18 : 22),
         children: [
-          Text(song.title,
-              style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF14233B))),
+          Text(song.title, style: TextStyle(fontSize: liveMode ? 32 : 28, height: 1.12, fontWeight: FontWeight.w800, color: foreground)),
           const SizedBox(height: 7),
-          Text(song.artist,
-              style: const TextStyle(color: Color(0xFF77869A))),
+          Text(song.artist, style: TextStyle(color: muted, fontSize: liveMode ? 18 : 14)),
           const SizedBox(height: 12),
-          Wrap(spacing: 8, children: [
-            Chip(label: Text('Tonalidad: ${song.key}')),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            Chip(label: Text('Tonalidad: ${_displayKey(song.key)}')),
             Chip(label: Text(song.category)),
+            if (transpose != 0) Chip(label: Text('${transpose > 0 ? '+' : ''}${transpose} semitonos')),
           ]),
-          const SizedBox(height: 18),
-          if (song.chords.trim().isNotEmpty)
-            _contentCard('Acordes', song.chords),
-          if (song.lyrics.trim().isNotEmpty)
-            _contentCard('Letra', song.lyrics),
+          const SizedBox(height: 8),
+          Card(
+            color: liveMode ? const Color(0xFF1D2938) : Colors.white,
+            elevation: 0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(children: [
+                Expanded(child: Text('Transponer tono', style: TextStyle(color: foreground, fontWeight: FontWeight.w600))),
+                IconButton(tooltip: 'Bajar un semitono', onPressed: () => setState(() => transpose--), icon: Icon(Icons.remove_circle_outline, color: foreground)),
+                Text('${transpose > 0 ? '+' : ''}${transpose}', style: TextStyle(color: foreground, fontWeight: FontWeight.bold)),
+                IconButton(tooltip: 'Subir un semitono', onPressed: () => setState(() => transpose++), icon: Icon(Icons.add_circle_outline, color: foreground)),
+                TextButton(onPressed: transpose == 0 ? null : () => setState(() => transpose = 0), child: const Text('Reset')),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (song.chords.trim().isNotEmpty) _contentCard('Acordes', _transposeChordSheet(song.chords), liveMode, foreground),
+          if (song.lyrics.trim().isNotEmpty) _contentCard('Letra', song.lyrics, liveMode, foreground),
           if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18)),
-              child: const Text(
-                'Esta canción todavía no tiene letra ni acordes publicados.',
-                style: TextStyle(
-                    color: Color(0xFF77869A), height: 1.5),
-              ),
+              width: double.infinity, padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: liveMode ? const Color(0xFF1D2938) : Colors.white, borderRadius: BorderRadius.circular(18)),
+              child: Text('Esta canción todavía no tiene letra ni acordes publicados.', style: TextStyle(color: muted, height: 1.5)),
             ),
         ],
       ),
     );
   }
 
-  Widget _contentCard(String heading, String body) => Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 14),
+  Widget _contentCard(String heading, String body, bool dark, Color foreground) =>
+      Container(
+        width: double.infinity, margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(heading,
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: 17)),
-            const SizedBox(height: 12),
-            SelectableText(body,
-                style: const TextStyle(height: 1.6, fontSize: 15)),
-          ],
-        ),
+        decoration: BoxDecoration(color: dark ? const Color(0xFF1D2938) : Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(heading, style: TextStyle(color: foreground, fontWeight: FontWeight.bold, fontSize: dark ? 20 : 17)),
+          const SizedBox(height: 12),
+          SelectableText(body, style: TextStyle(
+            color: foreground, height: dark ? 1.85 : 1.6,
+            fontSize: dark ? (heading == 'Acordes' ? 25 : 21) : 15,
+            fontFamily: heading == 'Acordes' ? 'monospace' : null)),
+        ]),
       );
 }
-
 class RepertoireDetail extends StatefulWidget {
   final String repertoireId;
   final String repertoireName;
