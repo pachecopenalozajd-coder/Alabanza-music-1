@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alabanza_music/main.dart';
 
 void main() {
-  testWidgets('Alabanza Music opens the home screen', (tester) async {
+  testWidgets('Alabanza Music shows private sign-in screen', (tester) async {
     await tester.pumpWidget(const AlabanzaApp());
 
-    expect(find.text('La música que une\na la iglesia.'), findsOneWidget);
-    expect(find.text('Canciones aprobadas'), findsOneWidget);
-    expect(find.text('Buscar'), findsOneWidget);
+    expect(find.text('ALABANZA MUSIC'), findsOneWidget);
+    expect(find.text('Tu biblioteca privada de canciones, acordes y repertorios.'), findsOneWidget);
+    expect(find.text('Entrar a mi biblioteca'), findsOneWidget);
   });
 }
