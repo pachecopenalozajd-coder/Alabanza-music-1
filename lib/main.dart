@@ -404,7 +404,7 @@ class _MainScreenState extends State<MainScreen> {
     // La aplicación es una biblioteca privada: sin sesión solo se muestra el acceso.
     if (currentUser == null) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF6F8FC),
+        backgroundColor: const Color(0xFF080808),
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -416,7 +416,7 @@ class _MainScreenState extends State<MainScreen> {
                     width: 76,
                     height: 76,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE5EDF8),
+                      color: const Color(0xFF202020),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: const Icon(Icons.music_note, size: 44, color: Color(0xFF315D91)),
@@ -481,7 +481,7 @@ class _MainScreenState extends State<MainScreen> {
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE5EDF8),
+                          color: const Color(0xFF202020),
                           borderRadius: BorderRadius.circular(15),
                         ),
                         child: const Icon(Icons.music_note,
@@ -532,7 +532,7 @@ class _MainScreenState extends State<MainScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(17),
                       decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: const Color(0xFF171717),
                           borderRadius: BorderRadius.circular(16)),
                       child: const Row(
                         children: [
@@ -550,8 +550,8 @@ class _MainScreenState extends State<MainScreen> {
                     padding: const EdgeInsets.all(21),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(colors: [
-                        Color(0xFF203D64),
-                        Color(0xFF426B9A)
+                        Color(0xFF303030),
+                        Color(0xFF111111)
                       ]),
                       borderRadius: BorderRadius.circular(22),
                     ),
@@ -663,7 +663,7 @@ class _MainScreenState extends State<MainScreen> {
               hintText: '¿Qué canción buscas?',
               prefixIcon: const Icon(Icons.search),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: const Color(0xFF171717),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none),
@@ -704,7 +704,7 @@ class _MainScreenState extends State<MainScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-                color: const Color(0xFFEAF0F8),
+                color: const Color(0xFF252525),
                 borderRadius: BorderRadius.circular(13)),
             child: const Icon(Icons.music_note,
                 color: Color(0xFF426B9A)),
@@ -775,7 +775,7 @@ class _MainScreenState extends State<MainScreen> {
         decoration: InputDecoration(
           hintText: hint,
           filled: true,
-          fillColor: Colors.white,
+          fillColor: const Color(0xFF171717),
           border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide.none),
@@ -861,7 +861,7 @@ class _MainScreenState extends State<MainScreen> {
           const Text('Todavía no has creado repertorios.')
         else
           ...repertoires.map((r) => Card(
-            color: Colors.white, elevation: 0,
+            color: const Color(0xFF171717), elevation: 0,
             child: ListTile(
               leading: const Icon(Icons.queue_music, color: Color(0xFF426B9A)),
               title: Text(r['name']?.toString() ?? ''),
@@ -912,7 +912,7 @@ class _MainScreenState extends State<MainScreen> {
             const Text('No hay canciones pendientes de revisión.')
           else
             ...pendingSongs.map((song) => Card(
-              color: Colors.white, elevation: 0,
+              color: const Color(0xFF171717), elevation: 0,
               child: ListTile(
                 title: Text(song.title),
                 subtitle: Text(song.artist + ' · ' + song.category),
@@ -1153,14 +1153,14 @@ class _SongDetailState extends State<SongDetail> {
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
-    final background = liveMode ? const Color(0xFF101722) : const Color(0xFFF6F8FC);
-    final foreground = liveMode ? Colors.white : const Color(0xFF14233B);
-    final muted = liveMode ? Colors.white70 : const Color(0xFF77869A);
+    final background = const Color(0xFF080808);
+    final foreground = Colors.white;
+    final muted = Colors.white70;
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
-        backgroundColor: liveMode ? const Color(0xFF101722) : null,
-        foregroundColor: liveMode ? Colors.white : null,
+        backgroundColor: const Color(0xFF080808),
+        foregroundColor: Colors.white,
         title: Text(liveMode ? 'Modo directo' : 'Canción'),
         actions: [
           IconButton(
@@ -1195,7 +1195,7 @@ class _SongDetailState extends State<SongDetail> {
           ]),
           const SizedBox(height: 8),
           Card(
-            color: liveMode ? const Color(0xFF1D2938) : Colors.white,
+            color: const Color(0xFF171717),
             elevation: 0,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -1214,7 +1214,7 @@ class _SongDetailState extends State<SongDetail> {
           if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
             Container(
               width: double.infinity, padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: liveMode ? const Color(0xFF1D2938) : Colors.white, borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)),
               child: Text('Esta canción todavía no tiene letra ni acordes publicados.', style: TextStyle(color: muted, height: 1.5)),
             ),
         ],
@@ -1226,7 +1226,7 @@ class _SongDetailState extends State<SongDetail> {
       Container(
         width: double.infinity, margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: dark ? const Color(0xFF1D2938) : Colors.white, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(heading, style: TextStyle(color: foreground, fontWeight: FontWeight.bold, fontSize: dark ? 20 : 17)),
           const SizedBox(height: 12),
