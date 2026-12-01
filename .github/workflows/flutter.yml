@@ -1,4 +1,4 @@
-name: Flutter checks and Android release
+name: STRA Android build and release
 
 permissions:
   contents: write
@@ -43,7 +43,7 @@ jobs:
         run: flutter test
 
       - name: Generate Android platform files
-        run: flutter create --platforms=android --project-name alabanza_music .
+        run: flutter create --platforms=android --project-name stra .
 
       - name: Configure Android email confirmation deep link
         run: |
@@ -64,6 +64,9 @@ jobs:
               p.write_text(s)
           PY
 
+      - name: Set STRA app display name
+        run: sed -i 's/android:label="stra"/android:label="STRA"/' android/app/src/main/AndroidManifest.xml
+
       - name: Ensure Android internet permission
         run: |
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
@@ -74,7 +77,7 @@ jobs:
       - name: Upload production APK
         uses: actions/upload-artifact@v4
         with:
-          name: alabanza-music-android-release
+          name: stra-android-release
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
@@ -83,8 +86,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: alabanza-v1.0.0-build-${{ github.run_number }}
-          name: Alabanza Music v1.0.0 (build ${{ github.run_number }})
+          tag_name: stra-v1.0.0-build-${{ github.run_number }}
+          name: STRA v1.0.0 (build ${{ github.run_number }})
           prerelease: false
           make_latest: true
           files: build/app/outputs/flutter-apk/app-release.apk
