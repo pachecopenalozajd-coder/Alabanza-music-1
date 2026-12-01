@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,7 @@ class Song {
   final String category;
   final String lyrics;
   final String chords;
+  final String sourceUrl;
 
   const Song({
     required this.id,
@@ -65,6 +67,7 @@ class Song {
     required this.category,
     required this.lyrics,
     required this.chords,
+    required this.sourceUrl,
   });
 
   factory Song.fromMap(Map<String, dynamic> row) => Song(
@@ -75,6 +78,7 @@ class Song {
         category: row['category']?.toString() ?? 'Adoración',
         lyrics: row['lyrics']?.toString() ?? '',
         chords: row['chords']?.toString() ?? '',
+        sourceUrl: row['source_url']?.toString() ?? '',
       );
 }
 
@@ -165,7 +169,7 @@ class _MainScreenState extends State<MainScreen> {
     try {
       final rows = await Supabase.instance.client
           .from('songs')
-          .select('id, title, artist, category, song_key, lyrics, chords')
+          .select('id, title, artist, category, song_key, lyrics, chords, source_url')
           .eq('status', 'approved')
           .order('created_at', ascending: false);
       if (!mounted) return;
@@ -1187,6 +1191,15 @@ class _SongDetailState extends State<SongDetail> {
           const SizedBox(height: 7),
           Text(song.artist, style: TextStyle(color: muted, fontSize: liveMode ? 18 : 14)),
           const SizedBox(height: 12),
+          if (song.sourceUrl.isNotEmpty)
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              onPressed: () async {
+                final uri = Uri.tryParse(song.sourceUrl);
+                if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Consultar fuente de acordes'),
+            )),
           Wrap(spacing: 8, runSpacing: 8, children: [
             Chip(label: Text('Tonalidad: ${_displayKey(song.key)}')),
             Chip(label: Text(song.category)),
@@ -1261,7 +1274,7 @@ class _RepertoireDetailState extends State<RepertoireDetail> {
 
   Future<List<Map<String, dynamic>>> _loadEntries() async {
     final rows = await Supabase.instance.client.from('repertoire_songs')
-        .select('song_id, songs(id, title, artist, category, song_key, lyrics, chords)')
+        .select('song_id, songs(id, title, artist, category, song_key, lyrics, chords, source_url)')
         .eq('repertoire_id', widget.repertoireId)
         .order('position');
     return List<Map<String, dynamic>>.from(rows);
