@@ -45,6 +45,9 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name stra .
 
+      - name: Generate STRA launcher icons
+        run: dart run flutter_launcher_icons
+
       - name: Configure Android email confirmation deep link
         run: |
           python3 - <<'PY'
