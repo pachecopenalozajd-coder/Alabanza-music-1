@@ -423,11 +423,11 @@ class _MainScreenState extends State<MainScreen> {
                   ),
                   const SizedBox(height: 22),
                   const Text('STRA',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF14233B))),
+                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFFF2F2F2))),
                   const SizedBox(height: 10),
                   const Text('Tu biblioteca privada de canciones, acordes y repertorios.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF68778C), height: 1.5)),
+                    style: TextStyle(color: Color(0xFFAAAAAA), height: 1.5)),
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     onPressed: _showAuthDialog,
@@ -495,13 +495,13 @@ class _MainScreenState extends State<MainScreen> {
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: 2,
                                   fontSize: 17,
-                                  color: Color(0xFF14233B))),
+                                  color: Color(0xFFF2F2F2))),
                           Text('',
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 3,
                                   fontSize: 10,
-                                  color: Color(0xFF6682A6))),
+                                  color: Color(0xFFAAAAAA))),
                         ],
                       ),
                       const Spacer(),
@@ -517,12 +517,12 @@ class _MainScreenState extends State<MainScreen> {
                           fontSize: 30,
                           height: 1.12,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF14233B))),
+                          color: Color(0xFFF2F2F2))),
                   const SizedBox(height: 10),
                   const Text(
                     'Encuentra canciones, tonos y recursos para tu próximo tiempo de alabanza.',
                     style: TextStyle(
-                        color: Color(0xFF68778C), height: 1.45),
+                        color: Color(0xFFAAAAAA), height: 1.45),
                   ),
                   const SizedBox(height: 22),
                   InkWell(
@@ -535,10 +535,10 @@ class _MainScreenState extends State<MainScreen> {
                           borderRadius: BorderRadius.circular(16)),
                       child: const Row(
                         children: [
-                          Icon(Icons.search, color: Color(0xFF6682A6)),
+                          Icon(Icons.search, color: Color(0xFFAAAAAA)),
                           SizedBox(width: 10),
                           Text('Buscar canciones o artistas...',
-                              style: TextStyle(color: Color(0xFF9AA6B5))),
+                              style: TextStyle(color: Color(0xFF888888))),
                         ],
                       ),
                     ),
@@ -583,7 +583,7 @@ class _MainScreenState extends State<MainScreen> {
                           style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
-                              color: Color(0xFF14233B))),
+                              color: Color(0xFFF2F2F2))),
                       const Spacer(),
                       TextButton(
                           onPressed: _loadSongs,
@@ -651,10 +651,10 @@ class _MainScreenState extends State<MainScreen> {
               style: TextStyle(
                   fontSize: 27,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF14233B))),
+                  color: Color(0xFFF2F2F2))),
           const SizedBox(height: 8),
           const Text('Busca por título, artista o categoría.',
-              style: TextStyle(color: Color(0xFF77869A))),
+              style: TextStyle(color: Color(0xFFAAAAAA))),
           const SizedBox(height: 18),
           TextField(
             onChanged: (value) => setState(() => query = value),
@@ -706,7 +706,7 @@ class _MainScreenState extends State<MainScreen> {
                 color: const Color(0xFF252525),
                 borderRadius: BorderRadius.circular(13)),
             child: const Icon(Icons.music_note,
-                color: Color(0xFF426B9A)),
+                color: Color(0xFFC7C7C7)),
           ),
           title: Text(song.title,
               style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -733,12 +733,12 @@ class _MainScreenState extends State<MainScreen> {
               style: TextStyle(
                   fontSize: 27,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF14233B))),
+                  color: Color(0xFFF2F2F2))),
           const SizedBox(height: 8),
           const Text(
               'Comparte recursos con la comunidad. Cada propuesta será revisada antes de publicarse.',
               style: TextStyle(
-                  color: Color(0xFF77869A), height: 1.45)),
+                  color: Color(0xFFAAAAAA), height: 1.45)),
           const SizedBox(height: 22),
           _field(titleController, 'Título de la canción'),
           const SizedBox(height: 12),
@@ -792,13 +792,13 @@ class _MainScreenState extends State<MainScreen> {
             style: TextStyle(
                 fontSize: 27,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF14233B))),
+                color: Color(0xFFF2F2F2))),
         const SizedBox(height: 18),
         const CircleAvatar(
             radius: 34,
-            backgroundColor: Color(0xFFE5EDF8),
+            backgroundColor: Color(0xFF202020),
             child: Icon(Icons.person,
-                size: 36, color: Color(0xFF426B9A))),
+                size: 36, color: Color(0xFFC7C7C7))),
         const SizedBox(height: 14),
         Text(
             user == null
@@ -812,7 +812,7 @@ class _MainScreenState extends State<MainScreen> {
               ? 'Inicia sesión para guardar favoritos y enviar canciones.'
               : 'Tu cuenta ya puede guardar favoritos y enviar canciones.',
           style: const TextStyle(
-              color: Color(0xFF77869A), height: 1.5),
+              color: Color(0xFFAAAAAA), height: 1.5),
         ),
         const SizedBox(height: 22),
         if (user == null)
@@ -862,7 +862,7 @@ class _MainScreenState extends State<MainScreen> {
           ...repertoires.map((r) => Card(
             color: const Color(0xFF171717), elevation: 0,
             child: ListTile(
-              leading: const Icon(Icons.queue_music, color: Color(0xFF426B9A)),
+              leading: const Icon(Icons.queue_music, color: Color(0xFFC7C7C7)),
               title: Text(r['name']?.toString() ?? ''),
               subtitle: Text(r['description']?.toString() ?? 'Tu lista personal de canciones'),
               onTap: () => Navigator.push(context, MaterialPageRoute(
