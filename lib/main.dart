@@ -699,23 +699,70 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Widget _songTile(Song song) => Card(
-        color: Colors.white,
+        color: const Color(0xFF171717),
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        margin: const EdgeInsets.only(bottom: 10),
+        margin: const EdgeInsets.only(bottom: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(19),
+          side: const BorderSide(color: Color(0xFF292929), width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
           leading: Container(
-            width: 44,
-            height: 44,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-                color: const Color(0xFF252525),
-                borderRadius: BorderRadius.circular(13)),
-            child: const Icon(Icons.music_note,
-                color: Color(0xFFC7C7C7)),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF343434), Color(0xFF1D1D1D)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF454545)),
+            ),
+            child: const Icon(Icons.music_note_rounded,
+                color: Color(0xFFE0E0E0), size: 25),
           ),
-          title: Text(song.title,
-              style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('${song.artist} · ${song.category}'),
-          trailing: Chip(label: Text(song.key)),
+          title: Text(
+            song.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFFF5F5F5),
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '${song.artist}  ·  ${song.category}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFAAAAAA), fontSize: 12),
+            ),
+          ),
+          trailing: Container(
+            constraints: const BoxConstraints(minWidth: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFF292929),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF505050)),
+            ),
+            child: Text(
+              song.key.trim().isEmpty ? '—' : song.key,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFF2F2F2),
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+          ),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
