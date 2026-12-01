@@ -10,8 +10,17 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.8.0
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/stra_logo.png
+
+flutter_launcher_icons:
+  android: true
+  image_path: assets/stra_logo.png
+  adaptive_icon_background: '#000000'
+  adaptive_icon_foreground: assets/stra_logo.png
