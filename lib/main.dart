@@ -419,7 +419,7 @@ class _MainScreenState extends State<MainScreen> {
                       color: const Color(0xFF202020),
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Icon(Icons.music_note, size: 44, color: Color(0xFF315D91)),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/stra_logo.png', fit: BoxFit.cover)),
                   ),
                   const SizedBox(height: 22),
                   const Text('STRA',
@@ -484,8 +484,7 @@ class _MainScreenState extends State<MainScreen> {
                           color: const Color(0xFF202020),
                           borderRadius: BorderRadius.circular(15),
                         ),
-                        child: const Icon(Icons.music_note,
-                            color: Color(0xFF315D91), size: 28),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(15), child: Image.asset('assets/stra_logo.png', fit: BoxFit.cover)),
                       ),
                       const SizedBox(width: 12),
                       const Column(
