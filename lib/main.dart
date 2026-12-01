@@ -23,14 +23,26 @@ class AlabanzaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Alabanza Music',
+        title: 'STRA',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF426B9A),
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: const Color(0xFF080808),
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFFD8D8D8),
+            secondary: Color(0xFF9B9B9B),
+            surface: Color(0xFF151515),
           ),
-          scaffoldBackgroundColor: const Color(0xFFF6F8FC),
+          appBarTheme: const AppBarTheme(
+            backgroundColor: Color(0xFF080808),
+            foregroundColor: Color(0xFFF2F2F2),
+            elevation: 0,
+          ),
+          cardTheme: const CardThemeData(
+            color: Color(0xFF171717),
+            elevation: 0,
+          ),
         ),
         home: const MainScreen(),
       );
@@ -364,7 +376,7 @@ class _MainScreenState extends State<MainScreen> {
       return 'Error de red (diagnóstico): $value';
     }
     if (value.contains('relation') && value.contains('does not exist')) {
-      return 'Falta configurar la base de datos de Alabanza Music en Supabase.';
+      return 'Falta configurar la base de datos de STRA en Supabase.';
     }
     if (value.contains('permission denied') ||
         value.contains('row-level security') ||
@@ -410,7 +422,7 @@ class _MainScreenState extends State<MainScreen> {
                     child: const Icon(Icons.music_note, size: 44, color: Color(0xFF315D91)),
                   ),
                   const SizedBox(height: 22),
-                  const Text('ALABANZA MUSIC',
+                  const Text('STRA',
                     style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF14233B))),
                   const SizedBox(height: 10),
                   const Text('Tu biblioteca privada de canciones, acordes y repertorios.',
@@ -479,13 +491,13 @@ class _MainScreenState extends State<MainScreen> {
                       const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('ALABANZA',
+                          Text('STRA',
                               style: TextStyle(
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: 2,
                                   fontSize: 17,
                                   color: Color(0xFF14233B))),
-                          Text('MUSIC',
+                          Text('',
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 3,
@@ -546,7 +558,7 @@ class _MainScreenState extends State<MainScreen> {
                     child: const Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('PARA TU EQUIPO DE ALABANZA',
+                        Text('PARA TU EQUIPO DE STRA',
                             style: TextStyle(
                                 color: Color(0xFFCFDDF0),
                                 fontSize: 10,
@@ -791,7 +803,7 @@ class _MainScreenState extends State<MainScreen> {
         const SizedBox(height: 14),
         Text(
             user == null
-                ? 'Bienvenido a Alabanza Music'
+                ? 'Bienvenido a STRA'
                 : user.email ?? 'Cuenta conectada',
             style: const TextStyle(
                 fontSize: 18, fontWeight: FontWeight.bold)),
