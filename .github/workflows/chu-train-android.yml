@@ -1,5 +1,5 @@
 name: Build MAKO APK
-# Rebuild with the user's updated great white shark artwork
+# Rebuild with the user's latest front-facing great white shark icon
 
 on:
   push:
