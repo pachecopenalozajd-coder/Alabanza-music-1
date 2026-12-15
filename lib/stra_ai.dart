@@ -40,7 +40,7 @@ class _StraAiScreenState extends State<StraAiScreen> {
 
   Future<void> _upload() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['mp3','wav','m4a','aac','flac','ogg'],
         withData: true,
