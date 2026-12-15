@@ -80,9 +80,9 @@ jobs:
           from pathlib import Path
           p = Path('android/app/src/main/AndroidManifest.xml')
           s = p.read_text()
-          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n'
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
           if 'android.permission.RECORD_AUDIO' not in s:
-              s = s.replace('<application', permission + '    <application', 1)
+              s = s.replace('<application', permission + chr(10) + '    <application', 1)
               p.write_text(s)
           p = Path('android/app/build.gradle.kts')
           if p.exists():
