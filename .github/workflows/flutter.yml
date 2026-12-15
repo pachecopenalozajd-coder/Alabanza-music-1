@@ -74,6 +74,27 @@ jobs:
         run: |
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
 
+      - name: Configure microphone permission and minimum Android SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n'
+          if 'android.permission.RECORD_AUDIO' not in s:
+              s = s.replace('<application', permission + '    <application', 1)
+              p.write_text(s)
+          p = Path('android/app/build.gradle.kts')
+          if p.exists():
+              s = p.read_text().replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+              p.write_text(s)
+          else:
+              p = Path('android/app/build.gradle')
+              if p.exists():
+                  s = p.read_text().replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 23')
+                  p.write_text(s)
+          PY
+
       - name: Build production Android APK
         run: flutter build apk --release
 
