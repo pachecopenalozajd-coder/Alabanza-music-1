@@ -1,4 +1,6 @@
-# Alabanza Music
+# STRA
+
+STRA es un espacio musical privado para preparar repertorios, consultar canciones y desarrollar herramientas de análisis musical.
 
 Aplicación Android desarrollada con Flutter y Supabase para consultar, compartir y organizar canciones cristianas.
 
@@ -10,7 +12,12 @@ Aplicación Android desarrollada con Flutter y Supabase para consultar, comparti
 - Envío de canciones a revisión, con categoría, fuente, letra y acordes.
 - Repertorios personales: crear, abrir, añadir y quitar canciones.
 - Panel de moderación para cuentas con rol `moderator` o `admin`.
+- Módulo STRA AI: carga privada de audio e historial de trabajos de análisis.
 - Políticas RLS para separar los datos de cada usuario.
+
+## STRA AI
+
+El módulo permite subir audio privado (MP3, WAV, M4A, AAC, FLAC y OGG; máximo 40 MB) a Storage y crear trabajos de análisis asociados al usuario. La detección real de acordes, separación instrumental, tablaturas y partituras requiere conectar un proveedor de inferencia en servidor. La app no muestra resultados ficticios y nunca expone claves de proveedor en Flutter.
 
 ## Configuración de Supabase
 
