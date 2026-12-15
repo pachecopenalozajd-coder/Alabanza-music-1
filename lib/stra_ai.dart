@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:io';
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -81,7 +82,7 @@ class _StraAiScreenState extends State<StraAiScreen> {
     }
   }
 
-  Future<void> _saveAudio(String fileName, List<int> bytes, String ext) async {
+  Future<void> _saveAudio(String fileName, Uint8List bytes, String ext) async {
     final user = db.auth.currentUser;
     if (user == null) throw Exception('Inicia sesión para guardar análisis.');
     if (bytes.isEmpty) throw Exception('El archivo de audio está vacío.');
