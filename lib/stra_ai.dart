@@ -1,6 +1,10 @@
 import 'dart:math';
+import 'dart:io';
+import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class StraAiScreen extends StatefulWidget {
@@ -11,12 +15,17 @@ class StraAiScreen extends StatefulWidget {
 
 class _StraAiScreenState extends State<StraAiScreen> {
   bool uploading = false;
+  bool recording = false;
+  final AudioRecorder recorder = AudioRecorder();
   String? message;
   List<Map<String, dynamic>> jobs = [];
   SupabaseClient get db => Supabase.instance.client;
 
   @override
   void initState() { super.initState(); _refresh(); }
+
+  @override
+  void dispose() { unawaited(recorder.dispose()); super.dispose(); }
 
   Future<void> _refresh() async {
     final user = db.auth.currentUser;
@@ -30,8 +39,6 @@ class _StraAiScreenState extends State<StraAiScreen> {
   }
 
   Future<void> _upload() async {
-    final user = db.auth.currentUser;
-    if (user == null) { setState(() => message = 'Inicia sesión para guardar análisis.'); return; }
     try {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -42,30 +49,63 @@ class _StraAiScreenState extends State<StraAiScreen> {
       final file = picked.files.single;
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) throw Exception('No se pudo leer el archivo.');
-      if (bytes.length > 40 * 1024 * 1024) throw Exception('El límite es 40 MB por archivo.');
-      setState(() { uploading = true; message = null; });
-      final ext = (file.extension ?? 'mp3').toLowerCase();
-      final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final nonce = DateTime.now().microsecondsSinceEpoch.toString() + '_' + Random.secure().nextInt(1 << 32).toString();
-      final path = user.id + '/' + nonce + '-' + safeName;
-      final mime = switch (ext) {
-        'wav' => 'audio/wav', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac',
-        'flac' => 'audio/flac', 'ogg' => 'audio/ogg', _ => 'audio/mpeg',
-      };
-      await db.storage.from('audio-uploads').uploadBinary(
-        path, bytes, fileOptions: FileOptions(contentType: mime, upsert: false));
-      final row = await db.from('song_analyses').insert({
-        'user_id': user.id, 'original_filename': file.name, 'storage_path': path,
-        'mime_type': mime, 'file_size': bytes.length, 'status': 'queued',
-      }).select('id').single();
-      if (!mounted) return;
-      setState(() { uploading = false; message = 'Audio guardado. Trabajo añadido a la cola STRA AI.'; });
-      await _refresh();
-      try { await db.functions.invoke('analyze-song', body: {'analysis_id': row['id']}); await _refresh(); }
-      catch (_) { /* La tarea permanece en cola hasta configurar el motor de inferencia. */ }
+      await _saveAudio(file.name, bytes, (file.extension ?? 'mp3').toLowerCase());
     } catch (e) {
-      if (mounted) setState(() { uploading = false; message = 'No se pudo subir el audio: ' + e.toString(); });
+      if (mounted) setState(() { uploading = false; message = 'No se pudo importar el audio: ' + e.toString(); });
     }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (uploading) return;
+    try {
+      if (!recording) {
+        final allowed = await recorder.hasPermission();
+        if (!allowed) throw Exception('STRA necesita permiso de micrófono para grabar.');
+        final directory = await getTemporaryDirectory();
+        final path = directory.path + '/stra-recording-' +
+          DateTime.now().microsecondsSinceEpoch.toString() + '.m4a';
+        await recorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, sampleRate: 44100, numChannels: 2),
+          path: path,
+        );
+        if (mounted) setState(() { recording = true; message = 'Grabando… pulsa «Detener» para guardar la toma.'; });
+      } else {
+        final path = await recorder.stop();
+        if (mounted) setState(() => recording = false);
+        if (path == null) throw Exception('No se pudo finalizar la grabación.');
+        final bytes = await File(path).readAsBytes();
+        await _saveAudio('grabacion-' + DateTime.now().toIso8601String() + '.m4a', bytes, 'm4a');
+      }
+    } catch (e) {
+      if (mounted) setState(() { recording = false; uploading = false; message = 'Error de grabación: ' + e.toString(); });
+    }
+  }
+
+  Future<void> _saveAudio(String fileName, List<int> bytes, String ext) async {
+    final user = db.auth.currentUser;
+    if (user == null) throw Exception('Inicia sesión para guardar análisis.');
+    if (bytes.isEmpty) throw Exception('El archivo de audio está vacío.');
+    if (bytes.length > 40 * 1024 * 1024) throw Exception('El límite es 40 MB por archivo.');
+    setState(() { uploading = true; message = null; });
+    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final nonce = DateTime.now().microsecondsSinceEpoch.toString() + '_' +
+      Random.secure().nextInt(1 << 32).toString();
+    final path = user.id + '/' + nonce + '-' + safeName;
+    final mime = switch (ext) {
+      'wav' => 'audio/wav', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac',
+      'flac' => 'audio/flac', 'ogg' => 'audio/ogg', _ => 'audio/mpeg',
+    };
+    await db.storage.from('audio-uploads').uploadBinary(
+      path, bytes, fileOptions: FileOptions(contentType: mime, upsert: false));
+    final row = await db.from('song_analyses').insert({
+      'user_id': user.id, 'original_filename': fileName, 'storage_path': path,
+      'mime_type': mime, 'file_size': bytes.length, 'status': 'queued',
+    }).select('id').single();
+    if (!mounted) return;
+    setState(() { uploading = false; message = 'Audio guardado. Trabajo añadido a la cola STRA AI.'; });
+    await _refresh();
+    try { await db.functions.invoke('analyze-song', body: {'analysis_id': row['id']}); await _refresh(); }
+    catch (_) { /* La tarea permanece en cola hasta configurar el motor de inferencia. */ }
   }
 
   @override
@@ -88,13 +128,21 @@ class _StraAiScreenState extends State<StraAiScreen> {
             const SizedBox(height: 8),
             const Text('Importa audio MP3, WAV, M4A, AAC, FLAC u OGG. El archivo se guarda en tu espacio privado.', style: TextStyle(color: Colors.white60, height: 1.5)),
             const SizedBox(height: 18),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
-              onPressed: uploading ? null : _upload,
-              icon: uploading ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file),
-              label: Text(uploading ? 'Subiendo audio…' : 'Seleccionar archivo'),
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)))),
+            Row(children: [
+              Expanded(child: FilledButton.icon(
+                onPressed: uploading || recording ? null : _upload,
+                icon: uploading ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file),
+                label: const Text('Importar audio'),
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 15)))),
+              const SizedBox(width: 10),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: uploading ? null : _toggleRecording,
+                icon: Icon(recording ? Icons.stop_circle : Icons.mic),
+                label: Text(recording ? 'Detener' : 'Grabar'),
+                style: OutlinedButton.styleFrom(foregroundColor: recording ? Colors.redAccent : Colors.white, padding: const EdgeInsets.symmetric(vertical: 15)))),
+            ]),
             const SizedBox(height: 8),
-            const Text('Máximo 40 MB por archivo.', style: TextStyle(color: Colors.white38, fontSize: 11)),
+            const Text('MP3, WAV, M4A, AAC, FLAC u OGG · máximo 40 MB por archivo.', style: TextStyle(color: Colors.white38, fontSize: 11)),
         ])),
         const SizedBox(height: 26),
         const Text('CAPACIDADES DEL MOTOR', style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.3, fontWeight: FontWeight.bold)),
@@ -108,7 +156,8 @@ class _StraAiScreenState extends State<StraAiScreen> {
         Row(children: [const Expanded(child: Text('Mis análisis',style: TextStyle(color: Colors.white,fontSize:19,fontWeight: FontWeight.bold))),IconButton(onPressed:_refresh,icon:const Icon(Icons.refresh,color:Colors.white70))]),
         if (message != null) Padding(padding: const EdgeInsets.only(bottom:12), child: Text(message!,style:const TextStyle(color:Colors.white70))),
         if (jobs.isEmpty) const Text('Tus análisis aparecerán aquí.',style:TextStyle(color:Colors.white38))
-        else ...jobs.map((j) {
+        else ...jobs.map((j) => _analysisCard(j)),
+        /*
           final result = j['analysis_result'];
           final status = j['status']?.toString() ?? 'queued';
           final label = status == 'completed' ? 'Completado' : status == 'processing' ? 'Analizando' : status == 'failed' ? 'Error' : 'En cola';
@@ -118,7 +167,7 @@ class _StraAiScreenState extends State<StraAiScreen> {
             title:Text(j['original_filename']?.toString() ?? 'Audio',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white)),
             subtitle:Text(label + key,style:const TextStyle(color:Colors.white54)),
           ));
-        }),
+        }), */
         const SizedBox(height:16),
         const Text('La transcripción real necesita un motor de inferencia conectado en servidor. STRA no inventará acordes ni partituras: solo publicará resultados procesados.',style:TextStyle(color:Colors.white38,fontSize:11,height:1.5)),
       ]),
