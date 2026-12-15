@@ -1,4 +1,6 @@
-# Alabanza Music
+# STRA
+
+STRA es un espacio musical privado para preparar repertorios, consultar canciones y desarrollar herramientas de análisis musical.
 
 Aplicación Android desarrollada con Flutter y Supabase para consultar, compartir y organizar canciones cristianas.
 
@@ -10,7 +12,14 @@ Aplicación Android desarrollada con Flutter y Supabase para consultar, comparti
 - Envío de canciones a revisión, con categoría, fuente, letra y acordes.
 - Repertorios personales: crear, abrir, añadir y quitar canciones.
 - Panel de moderación para cuentas con rol `moderator` o `admin`.
+- Módulo STRA AI: carga privada de audio e historial de trabajos de análisis.
 - Políticas RLS para separar los datos de cada usuario.
+
+## STRA AI
+
+El módulo permite importar archivos de audio o grabar desde el micrófono del móvil (MP3, WAV, M4A, AAC, FLAC y OGG; máximo 40 MB) a Storage y crear trabajos de análisis asociados al usuario. La Edge Function `analyze-song` crea una URL temporal firmada y llama al proveedor de inferencia configurado. La app no muestra resultados ficticios y nunca expone claves de proveedor en Flutter.
+
+Para activar la transcripción real, configura en Supabase Edge Function Secrets `STRA_AI_PROVIDER_URL` y `STRA_AI_PROVIDER_KEY`. El endpoint debe aceptar `POST` JSON con `analysis_id`, `audio_url`, `filename`, `mime_type` y `requested_outputs`, y devolver un objeto JSON con los campos que pueda producir (`key`, `bpm`, `time_signature`, `chords`, `structure`, `instrument_stems`, `guitar_tab`, `bass_tab`, `piano_notation`, `musicxml`, `midi`). Si no se configuran estas credenciales, el trabajo permanece en cola. El adaptador de servidor está en `supabase/functions/analyze-song/index.ts`.
 
 ## Configuración de Supabase
 

@@ -184,3 +184,82 @@ grant select, insert, update, delete on public.repertoire_songs to authenticated
 -- update public.profiles p set role = 'admin'
 -- from auth.users u where p.id = u.id and u.email = 'TU_CORREO';
 -- No se debe asignar el rol admin desde la aplicación móvil.
+
+ 
+-- STRA AI: almacenamiento privado y trabajos de análisis musical.
+create table if not exists public.song_analyses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  original_filename text not null check (length(trim(original_filename)) between 1 and 255),
+  storage_path text not null unique,
+  mime_type text not null,
+  file_size bigint not null check (file_size > 0 and file_size <= 41943040),
+  status text not null default 'queued' check (status in ('queued','processing','completed','failed')),
+  analysis_result jsonb,
+  error_message text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists song_analyses_user_created_idx on public.song_analyses(user_id, created_at desc);
+alter table public.song_analyses enable row level security;
+
+drop policy if exists "Users read own song analyses" on public.song_analyses;
+drop policy if exists "Users create own song analyses" on public.song_analyses;
+drop policy if exists "Users delete own song analyses" on public.song_analyses;
+create policy "Users read own song analyses" on public.song_analyses
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "Users create own song analyses" on public.song_analyses
+  for insert to authenticated with check ((select auth.uid()) = user_id and status = 'queued');
+create policy "Users delete own song analyses" on public.song_analyses
+  for delete to authenticated using ((select auth.uid()) = user_id);
+grant usage on schema public to authenticated;
+grant select, insert, delete on public.song_analyses to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('audio-uploads', 'audio-uploads', false, 41943040,
+  array['audio/mpeg','audio/wav','audio/mp4','audio/aac','audio/flac','audio/ogg'])
+on conflict (id) do update set public = false, file_size_limit = 41943040,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Users upload own audio" on storage.objects;
+drop policy if exists "Users read own audio" on storage.objects;
+drop policy if exists "Users delete own audio" on storage.objects;
+create policy "Users upload own audio" on storage.objects
+  for insert to authenticated with check (
+    bucket_id = 'audio-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "Users read own audio" on storage.objects
+  for select to authenticated using (
+    bucket_id = 'audio-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "Users delete own audio" on storage.objects
+  for delete to authenticated using (
+    bucket_id = 'audio-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- El helper de moderación vive fuera del esquema expuesto por la API.
+create schema if not exists private;
+create or replace function private.is_moderator()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role in ('moderator','admin')
+  );
+$$;
+revoke all on function private.is_moderator() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.is_moderator() to authenticated;
+
+drop policy if exists "Read approved songs or own submissions or moderator" on public.songs;
+drop policy if exists "Moderators review songs" on public.songs;
+drop policy if exists "Moderators delete songs" on public.songs;
+create policy "Read approved songs or own submissions or moderator" on public.songs
+  for select to authenticated
+  using (status = 'approved' or submitted_by = (select auth.uid()) or private.is_moderator());
+create policy "Moderators review songs" on public.songs
+  for update to authenticated using (private.is_moderator())
+  with check (private.is_moderator());
+create policy "Moderators delete songs" on public.songs
+  for delete to authenticated using (private.is_moderator());
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.is_moderator() from public, anon, authenticated;
+drop function if exists public.is_moderator();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'stra_ai.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,7 +16,7 @@ Future<void> main() async {
     defaultValue: 'sb_publishable_FwtXHgp0TpSVbM8k_JecIw_TajUoedK',
   );
 
-  await Supabase.initialize(url: url, anonKey: key);
+  await Supabase.initialize(url: url, publishableKey: key);
   runApp(const AlabanzaApp());
 }
 
@@ -401,7 +402,8 @@ class _MainScreenState extends State<MainScreen> {
     final Widget page = switch (tab) {
       0 => _home(),
       1 => _search(),
-      2 => _contribute(),
+      2 => const StraAiScreen(),
+      3 => _contribute(),
       _ => _profile(),
     };
 
@@ -458,6 +460,7 @@ class _MainScreenState extends State<MainScreen> {
             label: 'Inicio',
           ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+          NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'STRA AI'),
           NavigationDestination(
             icon: Icon(Icons.add_circle_outline),
             label: 'Aportar',
@@ -510,7 +513,7 @@ class _MainScreenState extends State<MainScreen> {
                       ),
                       const Spacer(),
                       IconButton(
-                        onPressed: () => setState(() => tab = 3),
+                        onPressed: () => setState(() => tab = 4),
                         icon: const Icon(Icons.account_circle_outlined),
                       ),
                     ],
@@ -1084,7 +1087,7 @@ class _MainScreenState extends State<MainScreen> {
     }
     final user = currentUser;
     if (user == null) {
-      setState(() => tab = 3);
+      setState(() => tab = 4);
       _showMessage(
           'Inicia sesión desde tu perfil para continuar.');
       return;
