@@ -513,7 +513,7 @@ class _MainScreenState extends State<MainScreen> {
                       ),
                       const Spacer(),
                       IconButton(
-                        onPressed: () => setState(() => tab = 3),
+                        onPressed: () => setState(() => tab = 4),
                         icon: const Icon(Icons.account_circle_outlined),
                       ),
                     ],
@@ -1087,7 +1087,7 @@ class _MainScreenState extends State<MainScreen> {
     }
     final user = currentUser;
     if (user == null) {
-      setState(() => tab = 3);
+      setState(() => tab = 4);
       _showMessage(
           'Inicia sesión desde tu perfil para continuar.');
       return;
