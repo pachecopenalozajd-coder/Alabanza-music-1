@@ -23,7 +23,7 @@ class _StraAiScreenState extends State<StraAiScreen> {
     if (user == null) return;
     try {
       final rows = await db.from('song_analyses').select(
-        'id, original_filename, status, analysis_result, created_at'
+        'id, original_filename, status, analysis_result, error_message, created_at'
       ).eq('user_id', user.id).order('created_at', ascending: false).limit(30);
       if (mounted) setState(() => jobs = List<Map<String,dynamic>>.from(rows));
     } catch (e) { if (mounted) setState(() => message = 'No se pudo cargar el historial: ' + e.toString()); }
@@ -136,4 +136,63 @@ class _StraAiScreenState extends State<StraAiScreen> {
       ])),
     ]),
   );
+
+  String _formatResult(dynamic value) {
+    if (value == null) return '';
+    if (value is List) return value.map((e) => e.toString()).join('  ·  ');
+    if (value is Map) return value.entries.map((e) => e.key.toString() + ': ' + e.value.toString()).join('\n');
+    return value.toString();
+  }
+
+  Widget _resultLine(String label, dynamic value) {
+    final text = _formatResult(value);
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label.toUpperCase(), style: const TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 1.1)),
+        const SizedBox(height: 4),
+        SelectableText(text, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.5, fontFamily: 'monospace')),
+      ]),
+    );
+  }
+
+  Widget _analysisCard(Map<String, dynamic> j) {
+    final result = j['analysis_result'];
+    final status = j['status']?.toString() ?? 'queued';
+    final label = status == 'completed' ? 'Completado' : status == 'processing' ? 'Analizando' : status == 'failed' ? 'Error' : 'En cola';
+    final key = result is Map && result['key'] != null ? ' · ' + result['key'].toString() : '';
+    return Card(
+      color: const Color(0xFF171717),
+      child: ExpansionTile(
+        leading: Icon(
+          status == 'completed' ? Icons.check_circle_outline : status == 'failed' ? Icons.error_outline : Icons.hourglass_top,
+          color: status == 'completed' ? Colors.greenAccent : Colors.white54,
+        ),
+        title: Text(j['original_filename']?.toString() ?? 'Audio', maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white)),
+        subtitle: Text(label + key, style: const TextStyle(color: Colors.white54)),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          if (status == 'failed' && j['error_message'] != null)
+            _resultLine('Error', j['error_message']),
+          if (result is Map) ...[
+            _resultLine('Tonalidad', result['key']),
+            _resultLine('Tempo · BPM', result['bpm']),
+            _resultLine('Compás', result['time_signature']),
+            _resultLine('Acordes', result['chords']),
+            _resultLine('Estructura', result['structure']),
+            _resultLine('Tablatura de guitarra', result['guitar_tab']),
+            _resultLine('Tablatura de bajo', result['bass_tab']),
+            _resultLine('Partitura piano', result['piano_notation']),
+            _resultLine('MusicXML', result['musicxml']),
+            _resultLine('MIDI', result['midi']),
+            _resultLine('Pistas separadas', result['instrument_stems']),
+          ],
+          if (result == null && status == 'queued')
+            const Padding(padding: EdgeInsets.only(top: 10), child: Text('Esperando al motor de análisis configurado en el servidor.', style: TextStyle(color: Colors.white38))),
+        ],
+      ),
+    );
+  }
 }
