@@ -16,7 +16,7 @@ Future<void> main() async {
     defaultValue: 'sb_publishable_FwtXHgp0TpSVbM8k_JecIw_TajUoedK',
   );
 
-  await Supabase.initialize(url: url, anonKey: key);
+  await Supabase.initialize(url: url, publishableKey: key);
   runApp(const AlabanzaApp());
 }
 
