@@ -157,17 +157,6 @@ class _StraAiScreenState extends State<StraAiScreen> {
         if (message != null) Padding(padding: const EdgeInsets.only(bottom:12), child: Text(message!,style:const TextStyle(color:Colors.white70))),
         if (jobs.isEmpty) const Text('Tus análisis aparecerán aquí.',style:TextStyle(color:Colors.white38))
         else ...jobs.map((j) => _analysisCard(j)),
-        /*
-          final result = j['analysis_result'];
-          final status = j['status']?.toString() ?? 'queued';
-          final label = status == 'completed' ? 'Completado' : status == 'processing' ? 'Analizando' : status == 'failed' ? 'Error' : 'En cola';
-          final key = result is Map && result['key'] != null ? ' · ' + result['key'].toString() : '';
-          return Card(color:const Color(0xFF171717),child:ListTile(
-            leading:const Icon(Icons.audio_file,color:Colors.white70),
-            title:Text(j['original_filename']?.toString() ?? 'Audio',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white)),
-            subtitle:Text(label + key,style:const TextStyle(color:Colors.white54)),
-          ));
-        }), */
         const SizedBox(height:16),
         const Text('La transcripción real necesita un motor de inferencia conectado en servidor. STRA no inventará acordes ni partituras: solo publicará resultados procesados.',style:TextStyle(color:Colors.white38,fontSize:11,height:1.5)),
       ]),
