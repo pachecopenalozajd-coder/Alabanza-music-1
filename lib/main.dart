@@ -1285,20 +1285,268 @@ class _SongDetailState extends State<SongDetail> {
     );
   }
 
-  Widget _contentCard(String heading, String body, bool dark, Color foreground) =>
-      Container(
-        width: double.infinity, margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(heading, style: TextStyle(color: foreground, fontWeight: FontWeight.bold, fontSize: dark ? 20 : 17)),
+  bool _isChordOnlyLine(String line) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) return false;
+    final tokens = trimmed.split(RegExp(r'\\s+'));
+    final chordToken = RegExp(
+      r'^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add\\d+|[0-9]+)?(?:\\/(?:[A-G](?:#|b)?))?
+}
+class RepertoireDetail extends StatefulWidget {
+  final String repertoireId;
+  final String repertoireName;
+
+  const RepertoireDetail({
+    super.key,
+    required this.repertoireId,
+    required this.repertoireName,
+  });
+
+  @override
+  State<RepertoireDetail> createState() => _RepertoireDetailState();
+}
+
+class _RepertoireDetailState extends State<RepertoireDetail> {
+  late Future<List<Map<String, dynamic>>> entries;
+
+  @override
+  void initState() {
+    super.initState();
+    entries = _loadEntries();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadEntries() async {
+    final rows = await Supabase.instance.client.from('repertoire_songs')
+        .select('song_id, songs(id, title, artist, category, song_key, lyrics, chords, source_url)')
+        .eq('repertoire_id', widget.repertoireId)
+        .order('position');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> _remove(String songId) async {
+    try {
+      await Supabase.instance.client.from('repertoire_songs')
+          .delete().eq('repertoire_id', widget.repertoireId)
+          .eq('song_id', songId);
+      setState(() => entries = _loadEntries());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo quitar la canción: ' + error.toString())),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.repertoireName)),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: entries,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('No se pudo cargar: ' + snapshot.error.toString()));
+        }
+        final rows = snapshot.data ?? [];
+        if (rows.isEmpty) {
+          return const Center(child: Text('Este repertorio todavía está vacío.'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final song = row['songs'] == null
+                ? null
+                : Song.fromMap(Map<String, dynamic>.from(row['songs']));
+            if (song == null) return const SizedBox.shrink();
+            return Card(
+              color: Colors.white,
+              child: ListTile(
+                leading: const Icon(Icons.music_note),
+                title: Text(song.title),
+                subtitle: Text(song.artist + ' · ' + song.key),
+                trailing: IconButton(
+                  tooltip: 'Quitar del repertorio',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _remove(song.id),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+,
+      caseSensitive: true,
+    );
+    return tokens.every((token) => chordToken.hasMatch(token));
+  }
+
+  TextSpan _formattedChordSheet(String body, TextStyle baseStyle) {
+    final lines = body.split('\\n');
+    final spans = <TextSpan>[];
+    final chordStyle = baseStyle.copyWith(
+      color: const Color(0xFF69AFFF),
+      fontWeight: FontWeight.w700,
+    );
+
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (_isChordOnlyLine(line)) {
+        spans.add(TextSpan(text: line, style: chordStyle));
+      } else {
+        final intro = RegExp(r'^(\\s*Intro:\\s*)(.*)
+}
+class RepertoireDetail extends StatefulWidget {
+  final String repertoireId;
+  final String repertoireName;
+
+  const RepertoireDetail({
+    super.key,
+    required this.repertoireId,
+    required this.repertoireName,
+  });
+
+  @override
+  State<RepertoireDetail> createState() => _RepertoireDetailState();
+}
+
+class _RepertoireDetailState extends State<RepertoireDetail> {
+  late Future<List<Map<String, dynamic>>> entries;
+
+  @override
+  void initState() {
+    super.initState();
+    entries = _loadEntries();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadEntries() async {
+    final rows = await Supabase.instance.client.from('repertoire_songs')
+        .select('song_id, songs(id, title, artist, category, song_key, lyrics, chords, source_url)')
+        .eq('repertoire_id', widget.repertoireId)
+        .order('position');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> _remove(String songId) async {
+    try {
+      await Supabase.instance.client.from('repertoire_songs')
+          .delete().eq('repertoire_id', widget.repertoireId)
+          .eq('song_id', songId);
+      setState(() => entries = _loadEntries());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo quitar la canción: ' + error.toString())),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.repertoireName)),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: entries,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('No se pudo cargar: ' + snapshot.error.toString()));
+        }
+        final rows = snapshot.data ?? [];
+        if (rows.isEmpty) {
+          return const Center(child: Text('Este repertorio todavía está vacío.'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final song = row['songs'] == null
+                ? null
+                : Song.fromMap(Map<String, dynamic>.from(row['songs']));
+            if (song == null) return const SizedBox.shrink();
+            return Card(
+              color: Colors.white,
+              child: ListTile(
+                leading: const Icon(Icons.music_note),
+                title: Text(song.title),
+                subtitle: Text(song.artist + ' · ' + song.key),
+                trailing: IconButton(
+                  tooltip: 'Quitar del repertorio',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _remove(song.id),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+, caseSensitive: false)
+            .firstMatch(line);
+        if (intro != null && intro.group(2)!.trim().isNotEmpty) {
+          spans.add(TextSpan(text: intro.group(1), style: baseStyle));
+          spans.add(TextSpan(text: intro.group(2), style: chordStyle));
+        } else {
+          spans.add(TextSpan(text: line, style: baseStyle));
+        }
+      }
+      if (i < lines.length - 1) spans.add(const TextSpan(text: '\\n'));
+    }
+    return TextSpan(children: spans, style: baseStyle);
+  }
+
+  Widget _contentCard(String heading, String body, bool dark, Color foreground) {
+    final textStyle = TextStyle(
+      color: foreground,
+      height: dark ? 1.85 : 1.6,
+      fontSize: dark ? (heading == 'Letra y acordes' ? 16 : 21) : 15,
+      fontFamily: (heading == 'Acordes' || heading == 'Letra y acordes')
+          ? 'monospace'
+          : null,
+    );
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF171717),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: TextStyle(
+              color: foreground,
+              fontWeight: FontWeight.bold,
+              fontSize: dark ? 20 : 17,
+            ),
+          ),
           const SizedBox(height: 12),
-          SelectableText(body, style: TextStyle(
-            color: foreground, height: dark ? 1.85 : 1.6,
-            fontSize: dark ? (heading == 'Letra y acordes' ? 16 : 21) : 15,
-            fontFamily: (heading == 'Acordes' || heading == 'Letra y acordes') ? 'monospace' : null)),
-        ]),
-      );
+          if (heading == 'Letra y acordes')
+            SelectableText.rich(_formattedChordSheet(body, textStyle))
+          else
+            SelectableText(body, style: textStyle),
+        ],
+      ),
+    );
+  }
 }
 class RepertoireDetail extends StatefulWidget {
   final String repertoireId;
