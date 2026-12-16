@@ -787,7 +787,7 @@ class _MainScreenState extends State<MainScreen> {
                   color: Color(0xFFF2F2F2))),
           const SizedBox(height: 8),
           const Text(
-              'Comparte recursos con la comunidad. Cada propuesta será revisada antes de publicarse.',
+              'Comparte la letra con los acordes colocados encima de cada frase. Cada propuesta será revisada antes de publicarse.',
               style: TextStyle(
                   color: Color(0xFFAAAAAA), height: 1.45)),
           const SizedBox(height: 22),
@@ -799,9 +799,7 @@ class _MainScreenState extends State<MainScreen> {
           const SizedBox(height: 12),
           _field(keyController, 'Tonalidad (opcional)'),
           const SizedBox(height: 12),
-          _field(lyricsController, 'Letra (opcional)', lines: 5),
-          const SizedBox(height: 12),
-          _field(chordsController, 'Acordes (opcional)', lines: 4),
+          _field(chordsController, 'Letra + acordes (pon los acordes encima de cada frase)', lines: 14),
           const SizedBox(height: 12),
           _field(sourceController, 'Enlace de referencia (opcional)'),
           const SizedBox(height: 18),
@@ -1098,9 +1096,9 @@ class _MainScreenState extends State<MainScreen> {
             : artistController.text.trim(),
         'song_key':
             keyController.text.trim().isEmpty ? null : keyController.text.trim(),
-        'lyrics': lyricsController.text.trim().isEmpty
-            ? null
-            : lyricsController.text.trim(),
+        // Formato unificado: acordes y letra juntos, tal como se muestran
+        // en el cancionero. Se conserva el espaciado y los saltos de línea.
+        'lyrics': null,
         'chords': chordsController.text.trim().isEmpty
             ? null
             : chordsController.text.trim(),
@@ -1268,8 +1266,14 @@ class _SongDetailState extends State<SongDetail> {
             ),
           ),
           const SizedBox(height: 16),
-          if (song.chords.trim().isNotEmpty) _contentCard('Acordes', _transposeChordSheet(song.chords), liveMode, foreground),
-          if (song.lyrics.trim().isNotEmpty) _contentCard('Letra', song.lyrics, liveMode, foreground),
+          if (song.chords.trim().isNotEmpty)
+            _contentCard('Letra y acordes', _transposeChordSheet(song.chords), liveMode, foreground),
+          // Compatibilidad con canciones antiguas que guardaban la letra
+          // y los acordes en campos separados.
+          if (song.lyrics.trim().isNotEmpty && song.chords.trim().isEmpty)
+            _contentCard('Letra', song.lyrics, liveMode, foreground),
+          if (song.lyrics.trim().isNotEmpty && song.chords.trim().isNotEmpty)
+            _contentCard('Letra (versión anterior)', song.lyrics, liveMode, foreground),
           if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
             Container(
               width: double.infinity, padding: const EdgeInsets.all(20),
@@ -1291,8 +1295,8 @@ class _SongDetailState extends State<SongDetail> {
           const SizedBox(height: 12),
           SelectableText(body, style: TextStyle(
             color: foreground, height: dark ? 1.85 : 1.6,
-            fontSize: dark ? (heading == 'Acordes' ? 25 : 21) : 15,
-            fontFamily: heading == 'Acordes' ? 'monospace' : null)),
+            fontSize: dark ? (heading == 'Letra y acordes' ? 16 : 21) : 15,
+            fontFamily: (heading == 'Acordes' || heading == 'Letra y acordes') ? 'monospace' : null)),
         ]),
       );
 }
