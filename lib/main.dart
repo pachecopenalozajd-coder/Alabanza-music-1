@@ -1297,7 +1297,8 @@ class _SongDetailState extends State<SongDetail> {
   }
 
   TextSpan _formattedChordSheet(String body, TextStyle baseStyle) {
-    final lines = body.split('\n');
+    final normalizedBody = body.replaceAll(r'\\n', '\n').replaceAll(r'\n', '\n');
+    final lines = normalizedBody.split('\n');
     final spans = <TextSpan>[];
     final chordStyle = baseStyle.copyWith(
       color: const Color(0xFF69AFFF),
