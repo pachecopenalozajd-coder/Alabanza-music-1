@@ -1315,7 +1315,20 @@ class _SongDetailState extends State<SongDetail> {
           spans.add(TextSpan(text: intro.group(1), style: baseStyle));
           spans.add(TextSpan(text: intro.group(2), style: chordStyle));
         } else {
-          spans.add(TextSpan(text: line, style: baseStyle));
+          final inlineChord = RegExp(
+            r'\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add[0-9]+|[0-9]+)?(?:/[A-G](?:#|b)?)?)\]',
+          );
+          var cursor = 0;
+          for (final match in inlineChord.allMatches(line)) {
+            if (match.start > cursor) {
+              spans.add(TextSpan(text: line.substring(cursor, match.start), style: baseStyle));
+            }
+            spans.add(TextSpan(text: match.group(1), style: chordStyle));
+            cursor = match.end;
+          }
+          if (cursor < line.length) {
+            spans.add(TextSpan(text: line.substring(cursor), style: baseStyle));
+          }
         }
       }
       if (i < lines.length - 1) spans.add(const TextSpan(text: '\n'));
