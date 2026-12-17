@@ -1272,8 +1272,6 @@ class _SongDetailState extends State<SongDetail> {
           // y los acordes en campos separados.
           if (song.lyrics.trim().isNotEmpty && song.chords.trim().isEmpty)
             _contentCard('Letra', song.lyrics, liveMode, foreground),
-          if (song.lyrics.trim().isNotEmpty && song.chords.trim().isNotEmpty)
-            _contentCard('Letra (versión anterior)', song.lyrics, liveMode, foreground),
           if (song.lyrics.trim().isEmpty && song.chords.trim().isEmpty)
             Container(
               width: double.infinity, padding: const EdgeInsets.all(20),
