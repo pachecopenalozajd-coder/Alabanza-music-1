@@ -231,16 +231,14 @@ class _MainScreenState extends State<MainScreen> {
           .select('id, name, description, created_at')
           .eq('user_id', user.id).order('created_at', ascending: false);
       final moderator = profile?['role'] == 'admin' || profile?['role'] == 'moderator';
-      // Cada usuario ve sus propias canciones pendientes; los moderadores
-      // conservan además la cola global de revisión.
-      final pendingQuery = Supabase.instance.client.from('songs')
-          .select('id, title, artist, category, song_key, lyrics, chords')
-          .eq('status', 'pending');
-      final rows = moderator
-          ? await pendingQuery.order('created_at')
-          : await pendingQuery.eq('submitted_by', user.id).order('created_at');
-      final pending = (rows as List).map((row) =>
-          Song.fromMap(Map<String, dynamic>.from(row))).toList();
+      List<Song> pending = [];
+      if (moderator) {
+        final rows = await Supabase.instance.client.from('songs')
+            .select('id, title, artist, category, song_key, lyrics, chords')
+            .eq('status', 'pending').order('created_at');
+        pending = (rows as List).map((row) =>
+            Song.fromMap(Map<String, dynamic>.from(row))).toList();
+      }
       if (!mounted) return;
       setState(() {
         isModerator = moderator;
@@ -950,28 +948,6 @@ class _MainScreenState extends State<MainScreen> {
               ),
             ),
           )),
-        if (pendingSongs.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Row(children: [
-            const Expanded(child: Text('Catálogo por completar',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-            Text(pendingSongs.length.toString() + ' canciones'),
-            IconButton(onPressed: _loadAccountData, icon: const Icon(Icons.refresh)),
-          ]),
-          const Text(
-            'Estas canciones ya están guardadas en tu biblioteca. Aún falta añadir y verificar la letra y los acordes.',
-            style: TextStyle(color: Color(0xFFAAAAAA), height: 1.45)),
-          const SizedBox(height: 10),
-          ...pendingSongs.map((song) => Card(
-            color: const Color(0xFF171717), elevation: 0,
-            child: ListTile(
-              leading: const Icon(Icons.library_music_outlined, color: Color(0xFF9B9B9B)),
-              title: Text(song.title),
-              subtitle: Text(song.artist + ' · Pendiente de completar'),
-              trailing: const Icon(Icons.hourglass_empty, color: Color(0xFF9B9B9B)),
-            ),
-          )),
-        ],
         if (isModerator) ...[
           const SizedBox(height: 24),
           Row(children: [
