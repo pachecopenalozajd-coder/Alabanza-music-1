@@ -324,7 +324,10 @@ class _MainScreenState extends State<MainScreen> {
         .replaceAll(chordPattern, '')
         .replaceAll(
           RegExp(
-            r'^\s*(?:INTRO|VERSE|CHORUS|BRIDGE|OUTRO|PUENTE|CORO|ESTROFA)(?:\s+[0-9]+)?\s*,
+            r'^\s*(?:INTRO|VERSE|CHORUS|BRIDGE|OUTRO|PUENTE|CORO|ESTROFA)(?:\s+[0-9]+)?\s*$',
+            multiLine: true,
+            caseSensitive: false,
+          ),
           '',
         )
         .trim();
