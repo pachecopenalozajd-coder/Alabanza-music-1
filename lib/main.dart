@@ -317,12 +317,34 @@ class _MainScreenState extends State<MainScreen> {
 
   bool _hasIntegratedChordSheet(String value) {
     final chordPattern = RegExp(
-      r'\\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add[0-9]+|[0-9]+)?(?:/[A-G](?:#|b)?)?\\]',
+      r'\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add[0-9]+|[0-9]+)?(?:/[A-G](?:#|b)?)?\]',
     );
     if (!chordPattern.hasMatch(value)) return false;
     final lyricText = value
         .replaceAll(chordPattern, '')
-        .replaceAll(RegExp(r'(?im)^\\s*(?:INTRO|VERSE|CHORUS|BRIDGE|OUTRO|PUENTE|CORO|ESTROFA)(?:\\s+[0-9]+)?\\s*
+        .replaceAll(
+          RegExp(
+            r'(?im)^\s*(?:INTRO|VERSE|CHORUS|BRIDGE|OUTRO|PUENTE|CORO|ESTROFA)(?:\s+[0-9]+)?\s*$',
+          ),
+          '',
+        )
+        .trim();
+    return RegExp(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{3,}').hasMatch(lyricText);
+  }
+
+  Future<void> _reviewSong(Song song, bool approve) async {
+    if (approve && !_hasIntegratedChordSheet(song.chords)) {
+      _showMessage(
+        'No se puede aprobar: falta una hoja completa con letra y acordes integrados verificados.',
+      );
+      return;
+    }
+    try {
+      await Supabase.instance.client.from('songs').update({
+        'status': approve ? 'approved' : 'rejected',
+        'reviewed_by': currentUser!.id,
+        'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', song.id);
       await _loadAccountData();
       await _loadSongs();
       _showMessage(approve ? 'Canción aprobada y publicada.' : 'Canción rechazada.');
