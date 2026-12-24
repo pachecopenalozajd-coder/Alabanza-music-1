@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 bool hasIntegratedChordSheet(String value) {
   final chordPattern = RegExp(
-    r'\\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add[0-9]+|[0-9]+)?(?:/[A-G](?:#|b)?)?\\]',
+    r'\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus[24]?|add[0-9]+|[0-9]+)?(?:/[A-G](?:#|b)?)?\]',
   );
   if (!chordPattern.hasMatch(value)) return false;
   final lyricText = value
