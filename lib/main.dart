@@ -11,7 +11,7 @@ bool hasIntegratedChordSheet(String value) {
   if (!chordPattern.hasMatch(value)) return false;
   final lyricText = value
       .replaceAll(chordPattern, ' ')
-      .replaceAll(RegExp(r'[\\r\\n\\s|·—-]+'), ' ')
+      .replaceAll(RegExp(r'[\r\n\s|·—-]+'), ' ')
       .trim();
   return RegExp(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{3,}').hasMatch(lyricText);
 }
