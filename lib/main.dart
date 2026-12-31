@@ -1098,6 +1098,13 @@ class _MainScreenState extends State<MainScreen> {
       _showMessage('Escribe al menos el título de la canción.');
       return;
     }
+    final integratedSheet = chordsController.text.trim();
+    if (!hasIntegratedChordSheet(integratedSheet)) {
+      _showMessage(
+        'Añade la letra con los acordes integrados entre corchetes, por ejemplo [G] sobre la letra.',
+      );
+      return;
+    }
     final user = currentUser;
     if (user == null) {
       setState(() => tab = 3);
