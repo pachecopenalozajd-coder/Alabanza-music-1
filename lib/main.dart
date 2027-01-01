@@ -1494,7 +1494,7 @@ class _RepertoireDetailState extends State<RepertoireDetail> {
     final trimmed = line.trim();
     if (trimmed.isEmpty) return false;
     final tokens = trimmed.split(RegExp(r'\s+'));
-    return tokens.isNotEmpty && tokens.every((token) => chordToken.hasMatch(token));
+    return tokens.every((token) => chordToken.hasMatch(token));
   });
   if (!hasInlineChords && !hasChordOnlyLine) return false;
   final lyricText = value
