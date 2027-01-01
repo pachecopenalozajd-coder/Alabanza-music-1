@@ -19,6 +19,13 @@ void main() {
       expect(hasIntegratedChordSheet('[G] [D] [Em] [C]'), isFalse);
     });
 
+    test('accepts chord-only lines placed above lyrics', () {
+      expect(
+        hasIntegratedChordSheet('G  D  Em  C\\nAmazing grace, how sweet the sound'),
+        isTrue,
+      );
+    });
+
     test('rejects lyrics without chord markers', () {
       expect(hasIntegratedChordSheet('Amazing grace, how sweet the sound'), isFalse);
     });
